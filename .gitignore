@@ -1,0 +1,13 @@
+# Secrets and customer data - NEVER commit these
+config.json
+Orders/
+Demo_Orders/
+Reports/
+photolab.log
+# Amazon order reports are named by number (e.g. 180150399904020799.txt) and contain customer names/addresses
+[0-9][0-9][0-9][0-9]*.txt
+SalesDashboard*.csv
+# Python
+.venv/
+__pycache__/
+*.pyc

@@ -1,0 +1,10 @@
+{
+  "client_id": "amzn1.application-oa2-client.XXXX  (optional - only for the Amazon connection)",
+  "client_secret": "XXXX",
+  "refresh_token": "XXXX",
+  "marketplace_id": "ATVPDKIKX0DER",
+  "output_dir": "C:/PhotoLab/Orders",
+  "lookback_days": 7,
+  "poll_minutes": 5,
+  "retention_days": 0
+}
