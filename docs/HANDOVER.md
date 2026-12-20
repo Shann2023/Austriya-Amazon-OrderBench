@@ -1,18 +1,19 @@
-# Handover (status as of 2026-12-19)
+# Handover (status as of 2026-12-20)
 
 ## What exists
-Phase 1 works and is used by the owner: order report -> per-order folders with photos -> job tickets -> master index.
+Phase 1 works on the owner's PC: order report -> per-order folders with photos -> job tickets -> operator worklist.
+It is **not yet installed in the lab**.
 Repo: private GitHub `Shann2023/photolab-desk`, branch `main`. Owner's PC: Windows, repo at `C:\Photolab\photolab-desk-repo`,
 orders written to `C:\PhotoLab\Orders` (same folder tree on Windows - the case differs only in spelling), Python 3.14, VS Code.
 
 ## Verified vs not verified
 | Verified by the owner on real orders | Not verified |
 |---|---|
-| Report import downloads photos and shows names/addresses | Real file names inside the customization ZIP; whether "cropped template" is what should be printed |
+| Report import downloads photos and shows names/addresses; finding the preview among the files | How the worklist behaves on the lab PCs |
 | Ticket layout, per-order index, set-of-N counts | Noritsu Green III Hot Folder support; Canon hot-folder behaviour in the installed software |
 | Ship-by dates (when the report has "Latest ship date") | Amazon Shipping API for this account (labels still bought by hand) |
-| Polling mode cannot get photos (restricted API roles) | Whether wallet / 2x3 mini listings let customers change the print count |
-| | Amazon's data-retention limits for buyer data (`retention_days` is off) |
+| Polling mode cannot get photos (restricted API roles) | A real cancelled order (tested with demo data only) |
+| Customers choose counts in listing menus (wallet, 8x10, 5x5) | Amazon's data-retention limits for buyer data (`retention_days` is off) |
 
 ## History in one paragraph
 Started as "automate download + resize + labels". Amazon's API withholds customer data and the customization link from apps
@@ -20,6 +21,11 @@ without restricted roles (not applied for), so we use the Seller Central **order
 Then: job-ticket redesign for the print operator, product catalog (`products.csv`) so "Set of 2/20", packs, magnets and
 "customer chooses" listings show correct print counts, per-order index with ship-by day headers, and a safeguard so the program
 asks for a report instead of polling Amazon by accident.
+
+## Lab setup today (from the owner)
+One lab PC downloads each order by hand from Seller Central into a folder shared on the local network. The operator opens those
+files on the Noritsu PC (Windows 11, Chrome) and prints them. Plan: install PhotoLab Desk on the lab PC that downloads orders, save
+orders to the shared folder, and have **one operator** use the worklist. Share only the Orders folder: the program folder holds `config.json`.
 
 ## Decisions and why
 See `docs/DEVELOPER.md` (decision list) and `docs/ROADMAP.md`. Key one: keep one local Python file and plain HTML - the owner
@@ -37,5 +43,4 @@ force-push and `git add -f` denied; `config.json`, the Orders folder and Downloa
 `.claude/settings.local.json` (git-ignored).
 
 ## Starter prompt for the owner to paste in the first session
-> Read CLAUDE.md, docs/HANDOVER.md and docs/PHASE3_PRINT_PIPELINE.md. Then ask me the questions listed in the Phase 3 brief,
-> one or two at a time, before you write any code. Propose a plan and wait for my OK.
+> Read CLAUDE.md, docs/HANDOVER.md and docs/ROADMAP.md. Tell me where things stand and what you suggest next, then wait for my OK.

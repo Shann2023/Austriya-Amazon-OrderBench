@@ -259,9 +259,10 @@ details{margin-top:10px;font-size:13px}table{border-collapse:collapse;width:100%
 td{border-bottom:1px solid #eee;padding:3px 8px;vertical-align:top}td:first-child{color:var(--mut);width:35%}
 table.q{font-size:15px}table.q td{border-color:var(--line);padding:5px 8px}table.q td:first-child{color:#111}
 .badge.s{font-size:13px;padding:1px 8px}
-a{color:#06c}.sc{display:inline-block;background:#0b5cad;color:#fff;font-weight:700;font-size:15px;text-decoration:none;padding:9px 14px;border-radius:6px;white-space:nowrap}.sc:hover{background:#084a8c}
+a{color:#06c}.back{position:sticky;top:8px;z-index:1;display:inline-block;background:#111;color:#fff;font-weight:700;font-size:16px;text-decoration:none;padding:10px 16px;border-radius:6px;margin-bottom:12px}.back:hover{background:#444}
+.sc{display:inline-block;background:#0b5cad;color:#fff;font-weight:700;font-size:15px;text-decoration:none;padding:9px 14px;border-radius:6px;white-space:nowrap}.sc:hover{background:#084a8c}
 .cancel{background:#b00020;color:#fff;font-weight:800;font-size:20px;padding:8px 12px;border-radius:6px;margin:10px 0}
-@media print{body{margin:8mm}.sc,details{display:none}a{color:#000;text-decoration:none}}
+@media print{body{margin:8mm}.sc,.back,details{display:none}a{color:#000;text-decoration:none}}
 """
 
 
@@ -549,6 +550,8 @@ def ticket_html(order, items, folder, status=""):
     e = html.escape
     sb, _ = ship_by(order)
     out = ["<!doctype html><meta charset=utf-8><title>%s</title><style>%s</style>" % (e(order["orderId"]), CSS),
+           # going back in history keeps the operator's place and filter; the link covers a ticket opened on its own
+           "<a class=back href='../../index.html' onclick='if(history.length>1){history.back();return false}'>&#8592; Go back to orders</a>"
            "<div class=top><div><div class=oid>Order %s</div><div class=sub>Placed %s%s</div></div>%s<div class=ship>%s</div></div>%s"
            % (e(order["orderId"]), e((order.get("createdTime") or "")[:10]), " &middot; <b>%d items</b>" % len(items) if len(items) > 1 else "", seller_central(order["orderId"]),
               ("Ship by " + e(sb)) if sb else "", "<div class=cancel>CANCELLED ON AMAZON - DO NOT PRINT</div>" if status == "CANCELLED" else "")]
@@ -680,6 +683,7 @@ function filter(){
   });
   days.forEach(d=>d.hidden=$$('.order',d).every(o=>o.hidden));
   $('#none').hidden=orders.some(o=>!o.hidden);
+  try{sessionStorage.setItem(location.pathname,JSON.stringify([show,$('#q').value,$('#printer').value]))}catch(e){}
 }
 document.addEventListener('change',e=>{
   const t=e.target, o=t.closest('.order');
@@ -706,6 +710,9 @@ $('#q').addEventListener('input',filter);
 addEventListener('storage',()=>{load();refresh()});   // keep two open tabs in step
 addEventListener('focus',refresh);                    // "TODAY" moves on if the page stays open overnight
 try{localStorage.setItem('photolab:test','1');localStorage.removeItem('photolab:test')}catch(e){$('#nosave').hidden=false}
+// Coming back from a ticket keeps the filter; a fresh open or F5 starts at To do so no order stays hidden by mistake.
+if(performance.getEntriesByType('navigation')[0]?.type==='back_forward') try{
+  [show,$('#q').value,$('#printer').value]=JSON.parse(sessionStorage.getItem(location.pathname))}catch(e){}
 load();refresh();filter();
 """
 
@@ -754,7 +761,7 @@ def index_item(oid, rel, it, folder):
         tips = "<div class=chk>%s</div>" % e(low_quality_text(low)) + tips
     if it["warning"] or not it["images"]:
         tips += "<div class=chk>CHECK: photo or details missing - open the ticket</div>"
-    return ("<div class=it data-key='%s' data-printer='%s' data-total='%s'><a class='pic%s' href='%s' target=_blank>%s</a>"
+    return ("<div class=it data-key='%s' data-printer='%s' data-total='%s'><a class='pic%s' href='%s'>%s</a>"
             "<div class=what><div class=n>%s &middot; %s</div>%s<div>Finish: <b>%s</b></div><div class=sub>%s</div>%s%s</div>"
             "<span class='badge s'>%s</span><label class=t><input type=checkbox> Printed</label></div>"
             % (e("%s:%s" % (oid, it["n"])), e(pi["printer"]), pi["total"] if pi["total"] is not None else "", " prev" if prev else "", ticket, thumb,
@@ -781,7 +788,7 @@ def build_index(out_file, order_files, title):
                     or low_quality(it, f.parent) for it in items)
         find = " ".join([oid, who] + ["%s %s %s" % (it["sku"], it["title"], job_line(it)["sz"].replace(" ", "")) for it in items]).lower()
         card = ("<article class=order data-id='%s' data-gone='%s' data-check='%s' data-find='%s'><div class=head><span class=who>%s</span>"
-                "<a href='%s/job-ticket.html' target=_blank>%s</a>%s%s<span class=st></span>%s<button class=allp>Mark all items printed</button>"
+                "<a href='%s/job-ticket.html'>%s</a>%s%s<span class=st></span>%s<button class=allp>Mark all items printed</button>"
                 "<label class=t><input type=checkbox class=packed> %s</label></div>%s%s</article>"
                 % (e(oid), "1" if gone else "", "1" if check else "", e(find), e(who), rel, e(oid),
                    "<span class='badge s'>%d items</span>" % len(items) if len(items) > 1 else "",

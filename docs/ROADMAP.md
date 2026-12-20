@@ -2,11 +2,14 @@
 
 ## Done
 - Phase 1: report import, image download, job tickets, master list, product catalog, `--rebuild`, tests.
+- Operator worklist: ship-by days, Printed / Packed ticks, filters, search, previews, copies per photo, go-back and Seller Central buttons.
+- Flags for low-quality photos, unclear counts and orders cancelled on Amazon (`--check`).
 
 ## Next
-- **Start here:** Phase 3 - see [PHASE3_PRINT_PIPELINE.md](PHASE3_PRINT_PIPELINE.md) (it lists the questions to ask the owner first).
-- **Phase 2 - review screen:** local page with status per order (new / checked / printed / shipped), flags for low-resolution photos, odd crops and cancelled orders.
-- **Phase 3 - resize, route, print:** libvips (`pyvips`) to crop/resize to print size, sRGB output, effective-ppi warning (a 12 MP photo at 44x100 in is ~40 ppi), write into printer hot folders.
+- **Start here:** finish the worklist with the owner, then install on the lab PC and test on the Noritsu PC (Chrome).
+- **"To print" folder:** photos sorted by printer, size and finish, with the copies in the file name. Waiting for the owner's refinements.
+- **Remove the daily manual report download** (see restricted roles below).
+- **Phase 3 - resize, route, print (on hold until the owner says so; [brief](PHASE3_PRINT_PIPELINE.md)):** libvips (`pyvips`) to crop/resize to print size, sRGB output, effective-ppi warning (a 12 MP photo at 44x100 in is ~40 ppi), write into printer hot folders.
   - Canon PRO-4600: Direct Print Plus hot folders (confirm feature in the installed version).
   - Noritsu Green III: ask Noritsu America whether the Hot Folder option supports the Green III; fallback is DPOF order folders (semi-automatic).
 - **Phase 4 - labels:** Amazon Shipping API v2 (rate, then purchase; avoid one-click purchase to keep Buy Shipping protections). Test with a sandbox call first; package type by size (flat mailer vs tube).
@@ -14,8 +17,8 @@
 - Package as `.exe` (PyInstaller) and schedule with Windows Task Scheduler; move secrets to Credential Manager.
 
 ## Open questions
-- What is inside a real customization ZIP (file names, JSON fields)? Tune `TEMPLATE_HINTS` and the "customer's choices" filter (`KEY_RE`).
-- Wallet and 2x3 mini listings: can customers change the print count? (`products.csv` `choose` vs a number.)
+- Products marked `CHECK` in `products.csv`: confirm the count when an order comes in.
+- Can the Noritsu software open PNG files? Many customers upload PNG.
 - Magnets: which machine prints them? Small sizes: printed multi-up on a larger sheet?
 - Data retention period allowed by Amazon's Data Protection Policy (`retention_days`).
 

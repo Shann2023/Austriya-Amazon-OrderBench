@@ -16,6 +16,7 @@ ship-by date on tickets). Save. Columns only appear in reports generated *after*
    - Finished orders leave the **To do** list the next time the page is opened or a filter is clicked. Find them under **Finished**; untick to undo.
    - Use the printer list to work one machine at a time. **Needs checking** lists orders with missing photos or details.
    - After importing new orders, refresh the page (F5). Ticks are kept.
+   - Click an order number or picture to open its ticket; **Go back to orders** returns to the same place on the worklist.
    - **Open in Seller Central** (blue button on every order and ticket): use it whenever something looks off.
    - **LOW QUALITY** means the photo is too small for the print size (under 150 dots per inch, or 100 for prints over 12 in wide).
    - **Cancelled orders**: every import checks Amazon. To check again before printing, double-click `check_orders.bat` and refresh (F5).

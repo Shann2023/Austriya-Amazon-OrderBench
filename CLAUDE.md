@@ -29,6 +29,7 @@ python photolab_desk.py --demo            # fake order, safe
 python -m unittest discover tests         # tests
 python photolab_desk.py                   # asks for an order report (owner runs this with real data)
 python photolab_desk.py --rebuild         # re-make tickets/index from saved orders (owner runs)
+python photolab_desk.py --check           # ask Amazon for cancelled orders, then rebuild (owner runs)
 ```
 
 ## Code map (`photolab_desk.py`)
@@ -46,7 +47,7 @@ HTML is built with `%` formatting (avoid nested-quote f-strings). Keep the ticke
 - The preview image is never a photo to print or count. `split_images` finds it from the JSON; file-name hints (`TEMPLATE_HINTS`) alone failed on a real order.
 - Amazon sometimes lists many line items per order; the index is one row per order.
 
-## Current status and first task
-Phase 1 (report import, tickets, index, catalog) is done and used daily. **First task: Phase 3 - resize and send prints to the
-Noritsu Green III and Canon PRO-4600.** Read `docs/PHASE3_PRINT_PIPELINE.md`. **Do not write code until you have asked the owner
-its "Questions to ask first".**
+## Current status
+Phase 1 (report import, tickets, catalog) and the operator worklist are built, but **not yet installed on the lab PC**. The owner wants
+the download and worklist perfected first. **Phase 3 (sending prints to the Noritsu and Canon) is on hold until the owner says so**;
+then read `docs/PHASE3_PRINT_PIPELINE.md` and ask its "Questions to ask first" before writing code. Open items: `docs/ROADMAP.md`.
