@@ -16,6 +16,10 @@ ship-by date on tickets). Save. Columns only appear in reports generated *after*
    - Finished orders leave the **To do** list the next time the page is opened or a filter is clicked. Find them under **Finished**; untick to undo.
    - Use the printer list to work one machine at a time. **Needs checking** lists orders with missing photos or details.
    - After importing new orders, refresh the page (F5). Ticks are kept.
+   - **Open in Seller Central** (blue button on every order and ticket): use it whenever something looks off.
+   - **LOW QUALITY** means the photo is too small for the print size (under 150 dots per inch, or 100 for prints over 12 in wide).
+   - **Cancelled orders**: every import checks Amazon. To check again before printing, double-click `check_orders.bat` and refresh (F5).
+     Cancelled orders turn red; do not print them, tick **Set aside**. A customer who only *asked* to cancel is not detected.
    - Ticks are saved **in that browser on that PC only**. Always use the same one, and do not clear its site data.
      Ticking **Packed** does not tell Amazon anything.
 4. Open each ticket. Big line = **total prints**, size, printer badge. Below it: how the count was worked out, finish,
@@ -26,7 +30,7 @@ ship-by date on tickets). Save. Columns only appear in reports generated *after*
 
 ## Things to know
 - The report also lists shipped/cancelled orders. If `config.json` has Amazon credentials, the program skips orders that
-  are no longer unshipped; otherwise check cancelled orders in Seller Central before printing.
+  are no longer unshipped and flags saved orders that get cancelled; otherwise check cancelled orders in Seller Central before printing.
 - **Orange frame = PREVIEW**: how the customer lined up the photo. Use it for cropping; it is not a photo to print and is not counted.
   With several photos, the ticket says whether they are stacked in the preview or each has its own box.
 - **Print count**: the quantity the customer picked in the listing menu wins over `prints_per_unit` in `products.csv`.
@@ -35,6 +39,7 @@ ship-by date on tickets). Save. Columns only appear in reports generated *after*
   order says **count not found** and appears under **Needs checking** - the program never guesses.
 - `printer` in `products.csv` is Noritsu, Canon, Magnet, Canvas, Cards or Drinkware (mugs, tumblers, bottles). Sheet last checked against the
   All Listings Report on 2026-12-20.
+- Start a `note` in `products.csv` with `CHECK` to send every order of that product to **Needs checking**.
 - New SKU? It is appended to `products.csv` automatically with a best guess. Open the file (Excel is fine), correct the row,
   save and close it, then run `python photolab_desk.py --rebuild` to refresh all tickets.
 - Delete order folders you no longer need (they hold customer data).

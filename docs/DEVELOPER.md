@@ -19,6 +19,7 @@ and supplies ship-by times.
 |---|---|
 | `--report FILE_OR_FOLDER` | Import a downloaded order report (the working route) |
 | `--rebuild` | Re-make all tickets/indexes from saved `order.json` (after editing `products.csv` or layout) |
+| `--check` | Refresh `amazon_status.json` (cancelled/shipped) for saved orders and rebuild; `check_orders.bat` runs it |
 | `--inspect ORDER_ID` | Show how a saved order's choices are laid out, with personal text hidden (owner runs it) |
 | `--demo` | Fake order, no Amazon needed |
 | `--probe ORDER_ID` | Print the *structure* (no values) Amazon returns for an order; diagnoses missing API roles |

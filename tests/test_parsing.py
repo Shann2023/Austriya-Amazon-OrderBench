@@ -1,6 +1,7 @@
 """Run from the repo folder:  python -m unittest discover tests"""
 import csv, json, sys, tempfile, unittest
 from pathlib import Path
+from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import photolab_desk as p
 
@@ -140,6 +141,65 @@ class Preview(unittest.TestCase):
         self.assertTrue(p.job_line(item(1, "4x4 Prints - Set of 20", images=self.FILES))["split"].startswith("CHECK"))
 
 
+class LowQuality(unittest.TestCase):
+    def ppi(self, title, w, h):
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as t:
+            (Path(t) / "item1").mkdir()
+            Image.new("1", (w, h)).save(Path(t) / "item1" / "0.jpg")
+            return list(p.low_quality(item(1, title, images=photos(1)), Path(t)).values())
+
+    def test_small_print(self):
+        self.assertEqual(self.ppi("8x10 Photo Print", 1250, 1000), [125])   # landscape photo on a portrait size
+        self.assertEqual(self.ppi("8x10 Photo Print", 1600, 2000), [])
+
+    def test_large_print_needs_less(self):
+        self.assertEqual(self.ppi("24x36 Photo Print", 2880, 4320), [])
+        self.assertEqual(self.ppi("24x36 Photo Print", 1200, 1800), [50])
+
+    def test_worklist_and_ticket_show_it(self):
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as t:
+            folder = Path(t) / "day" / "A1"
+            (folder / "item1").mkdir(parents=True)
+            Image.new("1", (800, 1000)).save(folder / "item1" / "0.jpg")
+            it = item(1, "8x10 Photo Print", images=photos(1))
+            (folder / "order.json").write_text(json.dumps({"order": {"orderId": "A1"}, "items": [it]}))
+            p.build_index(Path(t) / "index.html", [folder / "order.json"], "T")
+            h = (Path(t) / "index.html").read_text(encoding="utf-8")
+            self.assertIn("about 100 dots per inch", h)
+            self.assertIn("data-id='A1' data-gone='' data-check='1'", h)
+            self.assertIn("about 100 dots per inch", p.ticket_html({"orderId": "A1"}, [it], folder))
+
+    def test_unreadable_photo_does_not_crash(self):
+        self.assertEqual(p.low_quality(item(1, images=photos(1)), Path("nowhere")), {})
+
+
+class AmazonStatus(unittest.TestCase):
+    def check(self, answer, before=None):
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t)
+            for oid in ("A1", "B2"):
+                (root / "day" / oid).mkdir(parents=True)
+                (root / "day" / oid / "order.json").write_text(json.dumps({"order": {"orderId": oid}, "items": [item(1)]}))
+            if before:
+                (root / "amazon_status.json").write_text(json.dumps(before))
+            with mock.patch.object(p, "api_get", side_effect=answer) as api, mock.patch.object(p, "log"):
+                p.check_status({"output_dir": t}, "token", {"A1"})
+            p.build_index(root / "index.html", sorted(root.glob("*/*/order.json")), "T")
+            return p.load_status(root), api.call_count, (root / "index.html").read_text(encoding="utf-8")
+
+    def test_cancelled_order_is_flagged(self):
+        s, calls, h = self.check(lambda *a: {"order": {"fulfillment": {"fulfillmentStatus": "CANCELLED"}}})
+        self.assertEqual((s["orders"], calls), ({"A1": "UNSHIPPED", "B2": "CANCELLED"}, 1))
+        self.assertIn("data-id='B2' data-gone='1' data-check='1'", h)
+        self.assertIn("data-id='A1' data-gone='' data-check=''", h)
+
+    def test_failed_check_keeps_the_old_time(self):
+        s, _, _ = self.check(RuntimeError("down"), {"checked": "old", "orders": {}})
+        self.assertEqual(s["checked"], "old")
+
+
 class Extract(unittest.TestCase):
     def test_leftover_files_are_not_counted(self):
         with tempfile.TemporaryDirectory() as t:
@@ -176,6 +236,10 @@ class Index(unittest.TestCase):
         h = self.build(("A1", "", [item(1, images=[])]))
         self.assertIn("data-check='1'", h)
         self.assertNotIn("O'Test <b>", h)
+
+    def test_check_note_in_sheet_flags_the_order(self):
+        self.assertIn("data-check='1'", self.build(("A1", "", [item(1, sku="BQ-H9BR-ZM57")])))
+        self.assertIn("data-check=''", self.build(("A1", "", [item(1)])))
 
     def test_finish(self):
         self.assertEqual(p.finish_of(item(1, details=[["Paper Finish", "Lustre"]])), "Luster")

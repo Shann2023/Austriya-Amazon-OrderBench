@@ -7,6 +7,7 @@ Run:  python photolab_desk.py            (keeps checking every few minutes)
 """
 import argparse, csv, html, io, json, re, shutil, sys, time, zipfile
 from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 from pathlib import Path
 from urllib.parse import quote
 import requests
@@ -228,7 +229,7 @@ def process_order(cfg, order, token, root, fallback=True):
                 rec["warning"] = f"Could not download the customization file: {ex}"
         items.append(rec)
     (folder / "order.json").write_text(json.dumps({"order": order, "items": items}, indent=2), encoding="utf-8")
-    (folder / "job-ticket.html").write_text(ticket_html(order, items, buyer), encoding="utf-8")
+    (folder / "job-ticket.html").write_text(ticket_html(order, items, folder, load_status(root)["orders"].get(order["orderId"], "")), encoding="utf-8")
     log(f"Saved {oid} -> {folder}")
     return folder, all(not i["warning"] for i in items)
 
@@ -258,7 +259,9 @@ details{margin-top:10px;font-size:13px}table{border-collapse:collapse;width:100%
 td{border-bottom:1px solid #eee;padding:3px 8px;vertical-align:top}td:first-child{color:var(--mut);width:35%}
 table.q{font-size:15px}table.q td{border-color:var(--line);padding:5px 8px}table.q td:first-child{color:#111}
 .badge.s{font-size:13px;padding:1px 8px}
-a{color:#06c}.screen{font-size:12px}@media print{body{margin:8mm}.screen,details{display:none}a{color:#000;text-decoration:none}}
+a{color:#06c}.sc{display:inline-block;background:#0b5cad;color:#fff;font-weight:700;font-size:15px;text-decoration:none;padding:9px 14px;border-radius:6px;white-space:nowrap}.sc:hover{background:#084a8c}
+.cancel{background:#b00020;color:#fff;font-weight:800;font-size:20px;padding:8px 12px;border-radius:6px;margin:10px 0}
+@media print{body{margin:8mm}.sc,details{display:none}a{color:#000;text-decoration:none}}
 """
 
 
@@ -495,6 +498,37 @@ def addr_line(order):
     return " &middot; ".join(html.escape(str(x)) for x in parts if x) or "(not available)"
 
 
+MIN_PPI_SMALL, MIN_PPI_LARGE = 150, 100   # short side up to NORITSU_MAX / larger prints, which are viewed from further away
+
+
+@lru_cache(maxsize=None)
+def pixels(path):
+    """(short, long) side in pixels, or None if the file cannot be read."""
+    from PIL import Image
+    try:
+        with Image.open(path) as im:
+            return tuple(sorted(im.size))
+    except Exception:
+        return None
+
+
+def low_quality(it, folder):
+    """{photo: dots per inch} for photos too small for the print size.
+    shortcut: assumes the whole photo is used, so a customer's zoomed-in crop is really lower; read buyerPlacement when we crop for them."""
+    size, (_, photos, sure) = product_info(it["title"], it["sku"])["size"], split_images(it)
+    if not size or not sure:
+        return {}
+    short, long = sorted(size)
+    found = {p: px for p in photos if (px := pixels(folder / p))}
+    ppi = {p: int(min(a / short, b / long)) for p, (a, b) in found.items()}
+    return {p: v for p, v in ppi.items() if v < (MIN_PPI_SMALL if short <= NORITSU_MAX else MIN_PPI_LARGE)}
+
+
+def low_quality_text(low):
+    return "LOW QUALITY: %s - about %d dots per inch at this size, may print blurry" % (
+        "photo is small" if len(low) == 1 else "%d photos are small" % len(low), min(low.values())) if low else ""
+
+
 def crop_tip(it):
     """How far the operator can trust the preview for cropping."""
     prev, photos, _ = split_images(it)
@@ -507,12 +541,17 @@ def crop_tip(it):
     return "Crop like the preview."
 
 
-def ticket_html(order, items, buyer=""):
+def seller_central(oid):
+    return "<a class=sc href='https://sellercentral.amazon.com/orders-v3/order/%s' target=_blank rel=noopener>Open in Seller Central &#8599;</a>" % quote(oid)
+
+
+def ticket_html(order, items, folder, status=""):
     e = html.escape
     sb, _ = ship_by(order)
     out = ["<!doctype html><meta charset=utf-8><title>%s</title><style>%s</style>" % (e(order["orderId"]), CSS),
-           "<div class=top><div><div class=oid>Order %s</div><div class=sub>Placed %s%s</div></div><div class=ship>%s</div></div>"
-           % (e(order["orderId"]), e((order.get("createdTime") or "")[:10]), " &middot; <b>%d items</b>" % len(items) if len(items) > 1 else "", ("Ship by " + e(sb)) if sb else "")]
+           "<div class=top><div><div class=oid>Order %s</div><div class=sub>Placed %s%s</div></div>%s<div class=ship>%s</div></div>%s"
+           % (e(order["orderId"]), e((order.get("createdTime") or "")[:10]), " &middot; <b>%d items</b>" % len(items) if len(items) > 1 else "", seller_central(order["orderId"]),
+              ("Ship by " + e(sb)) if sb else "", "<div class=cancel>CANCELLED ON AMAZON - DO NOT PRINT</div>" if status == "CANCELLED" else "")]
     for it in items:
         pi = job_line(it)
         label = "<div class=sub><b>Item %d of %d</b></div>" % (it["n"], len(items)) if len(items) > 1 else ""
@@ -521,6 +560,9 @@ def ticket_html(order, items, buyer=""):
                    % (label, e(pi["count"]), e(pi["sz"]), e(pi["printer"]), pi["how"], e(it["title"]), e(it["sku"])))
         if it["warning"]:
             out.append("<div class=warn>%s</div>" % e(it["warning"]))
+        low = low_quality(it, folder)
+        if low:
+            out.append("<div class=warn><b>%s</b></div>" % e(low_quality_text(low)))
         key, rest = clean_rows(it["details"])
         opts = options(it)
         key = opts + [r for r in key if r[1] not in {v for _, v in opts}]
@@ -539,8 +581,7 @@ def ticket_html(order, items, buyer=""):
             out.append("<details><summary>All customization data (%d fields)</summary><table>%s</table></details>" % (
                 len(rest), "".join("<tr><td>%s</td><td>%s</td></tr>" % (e(k), e(v)) for k, v in rest)))
         out.append("</div>")
-    out.append("<div class=ship-to>Ship to: %s</div><div class=screen><a href='https://sellercentral.amazon.com/orders-v3/order/%s'>"
-               "Open in Seller Central</a></div>" % (addr_line(order), e(order["orderId"])))
+    out.append("<div class=ship-to>Ship to: %s</div>" % addr_line(order))
     return "".join(out)
 
 
@@ -558,7 +599,7 @@ button{cursor:pointer}button.on{background:#111;color:#fff}input[type=search]{fl
 .day{scroll-margin-top:170px}.day h2{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;font-size:22px;margin:26px 0 8px}
 .day h2 button{margin-left:auto;font-size:13px;font-weight:400}.day.late .when{color:#b00020}.prog{font-size:15px;font-weight:400;color:#444}
 .order{background:#fff;border:1px solid #bbb;border-left:8px solid #888;border-radius:8px;margin:0 0 12px;padding:10px 14px;break-inside:avoid}
-.order.part{border-left-color:#d48a00}.order.ready{border-left-color:#06c}.order.done{border-left-color:#1a7f37;background:#eef8f0}
+.order.part{border-left-color:#d48a00}.order.ready{border-left-color:#06c}.order.gone{border-left-color:#b00020}.order[data-gone='1'] .it{opacity:.45}.order[data-gone='1'] .it label{visibility:hidden}.order.done{border-left-color:#1a7f37;background:#eef8f0}
 .when:empty{display:none}.head{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.who{font-size:17px;font-weight:700}.head .st{margin-left:auto;font-weight:700}
 .it{display:grid;grid-template-columns:170px 1fr auto auto;gap:14px;align-items:center;border-top:1px solid #ddd;padding:8px 0;margin-top:8px}
 .split{font-size:18px;font-weight:700;color:#0b5cad}.strip{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
@@ -582,12 +623,13 @@ let show='todo';
 const get=k=>{try{return localStorage.getItem('photolab:'+k)==='1'}catch(e){return false}};
 const set=(k,v)=>{try{v?localStorage.setItem('photolab:'+k,'1'):localStorage.removeItem('photolab:'+k)}catch(e){$('#nosave').hidden=false}};
 const items=o=>$$('.it',o), box=x=>$('input',x), packed=o=>$('.packed',o);
-const printed=o=>items(o).every(i=>box(i).checked), done=o=>printed(o)&&packed(o).checked;
+const gone=o=>!!o.dataset.gone, packKey=o=>o.dataset.id+(gone(o)?':setaside':':packed');
+const printed=o=>gone(o)||items(o).every(i=>box(i).checked), done=o=>printed(o)&&packed(o).checked;
 const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const plural=(n,w)=>n+' '+w+(n===1?'':'s');
 
 function load(){
-  orders.forEach(o=>{items(o).forEach(i=>box(i).checked=get(i.dataset.key));packed(o).checked=get(o.dataset.id+':packed')});
+  orders.forEach(o=>{items(o).forEach(i=>box(i).checked=get(i.dataset.key));packed(o).checked=get(packKey(o))});
 }
 function markOrder(o,on){
   items(o).forEach(i=>{box(i).checked=on;set(i.dataset.key,on)});
@@ -599,14 +641,14 @@ function refresh(){
     const all=items(o), n=all.filter(i=>box(i).checked).length, p=packed(o);
     all.forEach(i=>{
       const on=box(i).checked; i.classList.toggle('ok',on);
-      if(!on){ if(i.dataset.total) left[i.dataset.printer]=(left[i.dataset.printer]||0)+ +i.dataset.total; else choose++; }
+      if(!on&&!gone(o)){ if(i.dataset.total) left[i.dataset.printer]=(left[i.dataset.printer]||0)+ +i.dataset.total; else choose++; }
     });
-    p.disabled=n<all.length;
-    if(p.disabled&&p.checked){p.checked=false;set(o.dataset.id+':packed',false)}
-    const s=done(o)?'done':n===all.length?'ready':n?'part':'new';
+    p.disabled=!printed(o);
+    if(p.disabled&&p.checked){p.checked=false;set(packKey(o),false)}
+    const s=done(o)?'done':gone(o)?'gone':n===all.length?'ready':n?'part':'new';
     o.className='order '+s;
-    $('.st',o).textContent={done:'\\u2713 Finished',ready:'Printed - ready to pack',part:n+' of '+all.length+' items printed',new:'To print'}[s];
-    $('.allp',o).hidden=all.length<2||n===all.length;
+    $('.st',o).textContent={done:gone(o)?'Cancelled - set aside':'\\u2713 Finished',gone:'CANCELLED',ready:'Printed - ready to pack',part:n+' of '+all.length+' items printed',new:'To print'}[s];
+    $('.allp',o).hidden=gone(o)||all.length<2||n===all.length;
   });
   const links=[];
   days.forEach(d=>{
@@ -615,7 +657,7 @@ function refresh(){
     d.classList.toggle('late',when==='LATE');
     $('.when',d).textContent=when;
     $('.prog',d).textContent=fin+' of '+plural(os.length,'order')+' finished';
-    $('.dayall',d).hidden=!rest;
+    $('.dayall',d).hidden=!os.some(o=>!done(o)&&!gone(o));
     if(rest){
       const a=document.createElement('a'); a.href='#'+d.id; a.className=when.toLowerCase();
       a.textContent=(when?when+' \\u00b7 ':'')+d.dataset.label+' ('+rest+')'; links.push(a);
@@ -625,7 +667,7 @@ function refresh(){
   const parts=Object.keys(left).sort().map(k=>k+' '+left[k]);
   if(choose) parts.push(plural(choose,'item')+' with no count found');
   $('.left').textContent=parts.length?'Left to print: '+parts.join(' \\u00b7 '):'Everything is printed';
-  const c={todo:orders.filter(o=>!done(o)).length,pack:orders.filter(o=>printed(o)&&!done(o)).length,
+  const c={todo:orders.filter(o=>!done(o)).length,pack:orders.filter(o=>printed(o)&&!gone(o)&&!done(o)).length,
            check:orders.filter(o=>o.dataset.check&&!done(o)).length,done:orders.filter(done).length,all:orders.length};
   filters.forEach(b=>{b.textContent=b.dataset.name+' ('+c[b.dataset.f]+')';b.classList.toggle('on',b.dataset.f===show);b.setAttribute('aria-pressed',b.dataset.f===show)});
 }
@@ -633,7 +675,7 @@ function refresh(){
 function filter(){
   const words=$('#q').value.toLowerCase().split(/\\s+/).filter(Boolean), pr=$('#printer').value;
   orders.forEach(o=>{
-    const st={todo:!done(o),pack:printed(o)&&!done(o),check:!!o.dataset.check&&!done(o),done:done(o),all:true}[show];
+    const st={todo:!done(o),pack:printed(o)&&!gone(o)&&!done(o),check:!!o.dataset.check&&!done(o),done:done(o),all:true}[show];
     o.hidden=!(st&&words.every(w=>o.dataset.find.includes(w))&&(!pr||items(o).some(i=>i.dataset.printer===pr)));
   });
   days.forEach(d=>d.hidden=$$('.order',d).every(o=>o.hidden));
@@ -643,7 +685,7 @@ document.addEventListener('change',e=>{
   const t=e.target, o=t.closest('.order');
   if(t.id==='printer') return filter();
   if(!o) return;
-  set(t.classList.contains('packed')?o.dataset.id+':packed':t.closest('.it').dataset.key,t.checked);
+  set(t.classList.contains('packed')?packKey(o):t.closest('.it').dataset.key,t.checked);
   refresh();
 });
 document.addEventListener('click',e=>{
@@ -651,9 +693,9 @@ document.addEventListener('click',e=>{
   if(t.dataset.f){show=t.dataset.f;refresh();filter()}
   else if(t.classList.contains('allp')){markOrder(t.closest('.order'),true);refresh()}
   else if(t.classList.contains('dayall')){
-    const d=t.closest('.day'), os=$$('.order',d).filter(o=>!done(o));
+    const d=t.closest('.day'), os=$$('.order',d).filter(o=>!done(o)&&!gone(o));
     if(!confirm('Mark all '+plural(os.length,'unfinished order')+' for '+d.dataset.label+' as printed and packed?')) return;
-    os.forEach(o=>{markOrder(o,true);packed(o).checked=true;set(o.dataset.id+':packed',true)});
+    os.forEach(o=>{markOrder(o,true);packed(o).checked=true;set(packKey(o),true)});
     refresh();
   }
   else if(t.closest('#days a')){   // the chosen day may be hidden by a filter
@@ -683,7 +725,8 @@ def finish_of(it):
     return found.pop() if len(found) == 1 else ""
 
 
-def index_item(oid, rel, it):
+def index_item(oid, rel, it, folder):
+    low = low_quality(it, folder)
     e = html.escape
     pi, info, finish = job_line(it), product_info(it["title"], it["sku"]), finish_of(it)
     prev, photos, sure = split_images(it)
@@ -702,11 +745,13 @@ def index_item(oid, rel, it):
                      if not re.search("finish", k, re.I) and not re.match(r"no\b", v, re.I))
     strip = "" if len(photos) < 2 else "<div class=strip>%s%s</div>" % ("".join(
         "<a href='%s/%s' target=_blank><img loading=lazy src='%s/%s' alt='Photo %d'>%s</a>" % (
-            rel, quote(p), rel, quote(p), i, "<b>x%d</b>" % pi["copies"][p] if p in pi["copies"] else "") for i, p in enumerate(photos[:24], 1)),
+            rel, quote(p), rel, quote(p), i, ("<b>x%d</b>" % pi["copies"][p] if p in pi["copies"] else "") + (" <b class=chk>%d dpi</b>" % low[p] if p in low else "")) for i, p in enumerate(photos[:24], 1)),
         "<span>+%d more on the ticket</span>" % (len(photos) - 24) if len(photos) > 24 else "")
     tips = "".join("<div><span class=tip>%s</span></div>" % e(x) for x in [info["note"]] if x)
     if crop_tip(it):
         tips = "<div><span class=tip>%s</span></div>" % e(crop_tip(it)) + tips
+    if low:
+        tips = "<div class=chk>%s</div>" % e(low_quality_text(low)) + tips
     if it["warning"] or not it["images"]:
         tips += "<div class=chk>CHECK: photo or details missing - open the ticket</div>"
     return ("<div class=it data-key='%s' data-printer='%s' data-total='%s'><a class='pic%s' href='%s' target=_blank>%s</a>"
@@ -719,6 +764,7 @@ def index_item(oid, rel, it):
 def build_index(out_file, order_files, title):
     """The operator's worklist: one card per order under its ship-by day, with Printed / Packed ticks."""
     e, base, days, printers = html.escape, out_file.parent, {}, set()
+    amazon = load_status(order_files[0].parents[2]) if order_files else {"orders": {}}
     for f in order_files:
         d = json.loads(f.read_text(encoding="utf-8"))
         o, items = d["order"], d["items"]
@@ -728,14 +774,20 @@ def build_index(out_file, order_files, title):
         who = a.get("name") or (o.get("buyer") or {}).get("buyerName", "")
         rel = quote(f.parent.relative_to(base).as_posix())
         printers |= {job_line(it)["printer"] for it in items}
-        check = any(it["warning"] or not it["images"] or job_line(it)["total"] is None or job_line(it)["split"].startswith("CHECK") for it in items)
+        status = amazon["orders"].get(oid, "")
+        gone = status == "CANCELLED"
+        check = gone or any(it["warning"] or not it["images"] or job_line(it)["total"] is None or job_line(it)["split"].startswith("CHECK")
+                    or product_info(it["title"], it["sku"])["note"].startswith("CHECK")
+                    or low_quality(it, f.parent) for it in items)
         find = " ".join([oid, who] + ["%s %s %s" % (it["sku"], it["title"], job_line(it)["sz"].replace(" ", "")) for it in items]).lower()
-        card = ("<article class=order data-id='%s' data-check='%s' data-find='%s'><div class=head><span class=who>%s</span>"
-                "<a href='%s/job-ticket.html' target=_blank>%s</a>%s<span class=st></span><button class=allp>Mark all items printed</button>"
-                "<label class=t><input type=checkbox class=packed> Packed</label></div>%s</article>"
-                % (e(oid), "1" if check else "", e(find), e(who), rel, e(oid),
+        card = ("<article class=order data-id='%s' data-gone='%s' data-check='%s' data-find='%s'><div class=head><span class=who>%s</span>"
+                "<a href='%s/job-ticket.html' target=_blank>%s</a>%s%s<span class=st></span>%s<button class=allp>Mark all items printed</button>"
+                "<label class=t><input type=checkbox class=packed> %s</label></div>%s%s</article>"
+                % (e(oid), "1" if gone else "", "1" if check else "", e(find), e(who), rel, e(oid),
                    "<span class='badge s'>%d items</span>" % len(items) if len(items) > 1 else "",
-                   "".join(index_item(oid, rel, it) for it in items)))
+                   "<span class='badge s'>Shipped on Amazon</span>" if status == "SHIPPED" else "", seller_central(oid),
+                   "Set aside" if gone else "Packed", "<div class=cancel>CANCELLED ON AMAZON - DO NOT PRINT</div>" if gone else "",
+                   "".join(index_item(oid, rel, it, f.parent) for it in items)))
         days.setdefault((key or "9999", sb or "No ship-by date"), []).append((o.get("createdTime", ""), card))
     body = ["<section class=day id='d%s' data-day='%s' data-label='%s'><h2><span class=when></span><span>%s</span>"
             "<span class=prog></span><button class=dayall>Mark whole day finished</button></h2>%s</section>"
@@ -748,10 +800,13 @@ def build_index(out_file, order_files, title):
         "<div class=bar><div><h1>%s</h1><b class=left></b></div><div id=days></div><div id=filters>%s"
         "<select id=printer aria-label=Printer><option value=''>All printers</option>%s</select>"
         "<input type=search id=q placeholder='Search name, order number, size or SKU' aria-label=Search></div></div>"
-        "<main><div id=nosave class=warn hidden>This browser is not saving your ticks. Open the page in Chrome or Edge, not in a private window.</div>"
+        "<main><p class=%s>%s</p><div id=nosave class=warn hidden>This browser is not saving your ticks. Open the page in Chrome or Edge, not in a private window.</div>"
         "%s<p id=none hidden>No orders here.</p></main><script>%s</script>"
         % (e(title), CSS, INDEX_CSS, e(title), buttons,
-           "".join("<option>%s</option>" % e(p) for p in sorted(printers)), "".join(body), INDEX_JS), encoding="utf-8")
+           "".join("<option>%s</option>" % e(p) for p in sorted(printers)), "sub" if amazon.get("checked") else "warn",
+           "Cancelled orders last checked: <b>%s</b>. To check again, double-click check_orders.bat, then refresh this page." % e(amazon["checked"])
+           if amazon.get("checked") else "Cancelled orders have not been checked. Look in Seller Central before printing.",
+           "".join(body), INDEX_JS), encoding="utf-8")
 
 
 def write_index(day_dir):
@@ -762,9 +817,11 @@ def write_index(day_dir):
 def rebuild(cfg):
     """Re-make every ticket and index from the saved order.json files (no downloading)."""
     root = Path(cfg["output_dir"])
+    status = load_status(root)["orders"]
     for f in sorted(root.glob("*/*/order.json")):
         d = json.loads(f.read_text(encoding="utf-8"))
-        (f.parent / "job-ticket.html").write_text(ticket_html(d["order"], d["items"]), encoding="utf-8")
+        (f.parent / "job-ticket.html").write_text(
+            ticket_html(d["order"], d["items"], f.parent, status.get(d["order"]["orderId"], "")), encoding="utf-8")
     for day in sorted(root.iterdir()):
         if day.is_dir() and any(day.glob("*/order.json")):
             write_index(day)
@@ -809,7 +866,7 @@ def purge(cfg, root):
 
 
 # ---------- demo ----------
-def demo_zip(photos=1):
+def demo_zip(photos=1):   # 900x600 photos: fine for small prints, low quality from 8x10 up
     from PIL import Image
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as z:
@@ -861,6 +918,42 @@ def read_report(path):
         text = raw.decode("cp1252")
     delim = "\t" if "\t" in text.splitlines()[0] else ","
     return list(csv.DictReader(io.StringIO(text), delimiter=delim))
+
+
+def load_status(root):
+    """{"checked": "Dec 20 9:15 AM", "orders": {order number: Amazon status}} as of the last check."""
+    f = root / "amazon_status.json"
+    return json.loads(f.read_text(encoding="utf-8")) if f.exists() else {"checked": "", "orders": {}}
+
+
+def check_status(cfg, token, unshipped):
+    """Ask Amazon about saved orders that are not in the fresh unshipped list, so cancelled ones get flagged."""
+    root = Path(cfg["output_dir"])
+    saved, failed = load_status(root), 0
+    for f in root.glob("*/*/order.json"):
+        oid = json.loads(f.read_text(encoding="utf-8"))["order"]["orderId"]
+        if oid in unshipped:
+            saved["orders"][oid] = "UNSHIPPED"
+        elif saved["orders"].get(oid) not in ("SHIPPED", "CANCELLED"):   # those two are final
+            try:
+                o = api_get(f"/orders/2026-01-01/orders/{oid}", token, {"includedData": "FULFILLMENT"})["order"]
+                saved["orders"][oid] = o["fulfillment"]["fulfillmentStatus"]
+                if saved["orders"][oid] == "CANCELLED":
+                    log(f"CANCELLED on Amazon: {oid} - do not print.")
+            except Exception as ex:
+                failed += 1
+                log(f"Could not check order {oid} on Amazon: {ex}")
+    if not failed:   # keep the old time if anything was missed, so the page never looks fresher than it is
+        saved["checked"] = datetime.now().strftime("%b %d, %I:%M %p")
+    (root / "amazon_status.json").write_text(json.dumps(saved, indent=1), encoding="utf-8")
+
+
+def check_orders(cfg):
+    if not cfg["refresh_token"]:
+        sys.exit("Amazon credentials are missing in config.json, so cancelled orders cannot be checked.")
+    token = lwa_token(cfg)
+    check_status(cfg, token, {o["orderId"] for o in fetch_orders(cfg, token)})
+    rebuild(cfg)
 
 
 def build_orders(rows, api):
@@ -932,6 +1025,9 @@ def run_report(cfg, target):
         except Exception as ex:
             log(f"ERROR on order {oid}: {ex}")
     state_f.write_text(json.dumps(state, indent=1))
+    if api is not None:
+        check_status(cfg, token, api)
+        rebuild(cfg)
     log(f"Report import complete: {new} order(s) from {len(files)} file(s).")
 
 
@@ -998,6 +1094,7 @@ def main():
     ap.add_argument("--poll", action="store_true", help="check Amazon every few minutes (cannot get photos yet)")
     ap.add_argument("--force", action="store_true", help="re-download orders already done")
     ap.add_argument("--rebuild", action="store_true", help="re-make tickets and indexes from saved orders")
+    ap.add_argument("--check", action="store_true", help="ask Amazon which saved orders were cancelled or shipped")
     ap.add_argument("--report", metavar="FILE_OR_FOLDER", help="import a Seller Central order report")
     ap.add_argument("--probe", metavar="ORDER_ID", help="print the structure Amazon returns for one order")
     ap.add_argument("--inspect", metavar="ORDER_ID", help="show the layout of a saved order's choices with personal text hidden")
@@ -1005,9 +1102,14 @@ def main():
     cfg = load_config()
     if a.demo:
         cfg["output_dir"] = str(APP_DIR / "Demo_Orders")
+        root = Path(cfg["output_dir"])
+        root.mkdir(parents=True, exist_ok=True)
+        (root / "amazon_status.json").write_text(json.dumps({"checked": "demo", "orders": {"DEMO-004": "CANCELLED"}}), encoding="utf-8")
         return run_once(cfg, demo=True, force=True)
     if a.rebuild:
         return rebuild(cfg)
+    if a.check:
+        return check_orders(cfg)
     if a.inspect:
         return inspect(cfg, a.inspect)
     if a.report:
