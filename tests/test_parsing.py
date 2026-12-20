@@ -42,6 +42,10 @@ class ReportImport(unittest.TestCase):
         self.assertEqual((len(o), len(o[0]["orderItems"])), (1, 2))
         self.assertIn("customizationUrl", o[0]["orderItems"][0])
 
+    def test_duplicate_item_ids_are_ignored(self):
+        row = {"order-id": "1", "order-item-id": "9", "sku": "A", "product-name": "x", "quantity-purchased": "1"}
+        self.assertEqual(len(p.build_orders([row, dict(row)], None)[0]["orderItems"]), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

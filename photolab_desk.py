@@ -22,6 +22,7 @@ DEFAULTS = {
 }
 API = "https://sellingpartnerapi-na.amazon.com"
 IMG_EXT = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".webp", ".gif"}
+FLAGS = {"restricted": False}
 TEMPLATE_HINTS = ("preview", "crop", "template", "design", "render", "surface")
 
 
@@ -211,9 +212,10 @@ def process_order(cfg, order, token, root, fallback=True):
                     v0 = {i.get("OrderItemId"): find_urls(i) for i in (buyer_info_v0(oid, token).get("payload") or {}).get("OrderItems", [])}
                 except Exception as ex:
                     v0, why = {}, str(ex)
+                    FLAGS["restricted"] = True
             urls = v0.get(it.get("orderItemId"), [])
         if not urls:
-            rec["warning"] = "No customization data found on this item. " + (why or ("Check the order in Seller Central." if fallback else
+            rec["warning"] = "No customization data found on this item. " + (("Polling mode cannot download photos (Amazon has not approved restricted access) - use import_report.bat with a downloaded order report instead. Detail: " + why[:150]) if why else ("Check the order in Seller Central." if fallback else
                  "This report row has no Customized URL value - enable that column in Seller Central > Order Reports, then download a new report."))
         for u in urls:
             try:
@@ -254,7 +256,9 @@ details{margin-top:10px;font-size:13px}table{border-collapse:collapse;width:100%
 td{border-bottom:1px solid #eee;padding:3px 8px;vertical-align:top}td:first-child{color:var(--mut);width:35%}
 table.q{font-size:15px}table.q td{border-color:var(--line);padding:5px 8px}table.q td:first-child{color:#111}
 table.list td{vertical-align:middle;border-color:var(--line);padding:6px 8px;width:auto}.big{font-size:20px;font-weight:700}
-a{color:#06c}.screen{font-size:12px}@media print{body{margin:8mm}.screen,details{display:none}a{color:#000;text-decoration:none}}
+tr.day td{background:#111;color:#fff;font-weight:700;font-size:16px;padding:6px 10px}
+.thumbs img{margin:0 4px 4px 0;border:1px solid #999;vertical-align:middle}.badge.s{font-size:13px;padding:1px 8px}
+.summary{font-size:20px;margin:8px 0 14px}a{color:#06c}.screen{font-size:12px}@media print{body{margin:8mm}.screen,details{display:none}a{color:#000;text-decoration:none}}
 """
 
 
@@ -337,6 +341,7 @@ def job_line(it):
     unit, pack, size = ("magnets" if info["magnet"] else "prints"), info["pack"], info["size"]
     photos = sum(1 for p, r in it["images"] if not r.startswith("Customer"))
     notes = []
+    total = None
     if pack is None:
         count = "%d ordered" % qty
         notes.append("<b>Customer chooses how many %s</b> - check the photos and choices below" % unit)
@@ -352,7 +357,8 @@ def job_line(it):
     how = " &nbsp;|&nbsp; ".join(notes)
     if info["note"]:
         how += "<div class=note>%s</div>" % html.escape(info["note"])
-    return {"count": count, "sz": "%g x %g in" % size if size else "see title", "printer": info["printer"], "how": how}
+    return {"count": count, "sz": "%g x %g in" % size if size else "see title", "printer": info["printer"], "how": how,
+            "total": total, "unit": unit}
 
 
 def ship_by(order):
@@ -394,13 +400,14 @@ def ticket_html(order, items, buyer=""):
     e = html.escape
     sb, _ = ship_by(order)
     out = ["<!doctype html><meta charset=utf-8><title>%s</title><style>%s</style>" % (e(order["orderId"]), CSS),
-           "<div class=top><div><div class=oid>Order %s</div><div class=sub>Placed %s</div></div><div class=ship>%s</div></div>"
-           % (e(order["orderId"]), e((order.get("createdTime") or "")[:10]), ("Ship by " + e(sb)) if sb else "")]
+           "<div class=top><div><div class=oid>Order %s</div><div class=sub>Placed %s%s</div></div><div class=ship>%s</div></div>"
+           % (e(order["orderId"]), e((order.get("createdTime") or "")[:10]), " &middot; <b>%d items</b>" % len(items) if len(items) > 1 else "", ("Ship by " + e(sb)) if sb else "")]
     for it in items:
         pi = job_line(it)
-        out.append("<div class=item><div class=job><span class=qty>%s</span><span class=size>%s</span>"
+        label = "<div class=sub><b>Item %d of %d</b></div>" % (it["n"], len(items)) if len(items) > 1 else ""
+        out.append("<div class=item>%s<div class=job><span class=qty>%s</span><span class=size>%s</span>"
                    "<span class=badge>%s</span></div><div class=how>%s</div><div class=title>%s<br>SKU %s</div>"
-                   % (e(pi["count"]), e(pi["sz"]), e(pi["printer"]), pi["how"], e(it["title"]), e(it["sku"])))
+                   % (label, e(pi["count"]), e(pi["sz"]), e(pi["printer"]), pi["how"], e(it["title"]), e(it["sku"])))
         if it["warning"]:
             out.append("<div class=warn>%s</div>" % e(it["warning"]))
         key, rest = clean_rows(it["details"])
@@ -422,28 +429,55 @@ def ticket_html(order, items, buyer=""):
 
 
 def build_index(out_file, order_files, title):
-    e, base, rows = html.escape, out_file.parent, []
+    """One row per ORDER, grouped under ship-by day headers; items of the same kind are added together."""
+    e, base, orders, ptot = html.escape, out_file.parent, [], {}
     for f in order_files:
         d = json.loads(f.read_text(encoding="utf-8"))
         o = d["order"]
         sb, key = ship_by(o)
-        rel = quote(f.parent.relative_to(base).as_posix())
         a = (o.get("recipient") or {}).get("deliveryAddress") or {}
         who = a.get("name") or (o.get("buyer") or {}).get("buyerName", "")
+        rel = quote(f.parent.relative_to(base).as_posix())
+        groups, thumbs, flag = {}, [], False
         for it in d["items"]:
             pi = job_line(it)
+            g = groups.setdefault((pi["sz"], pi["printer"], pi["unit"]), {"n": 0, "total": 0, "choose": False})
+            g["n"] += 1
+            if pi["total"] is None:
+                g["choose"] = True
+            else:
+                g["total"] += pi["total"]
+                ptot[pi["printer"]] = ptot.get(pi["printer"], 0) + pi["total"]
+            flag = flag or bool(it["warning"])
             img = next((p for p, r in it["images"] if r.startswith("Customer")), it["images"][0][0] if it["images"] else "")
-            thumb = "<img src='%s/%s' height=70>" % (rel, quote(img)) if img else ""
-            rows.append((key or "9999", o.get("createdTime", ""),
-                "<tr><td>%s</td><td><a href='%s/job-ticket.html'>%s</a><br><span class=sub>%s</span></td><td><b>%s</b></td>"
-                "<td class=big>%s &middot; %s</td><td><span class=badge>%s</span></td><td class=sub>%s%s</td></tr>"
-                % (thumb, rel, e(o["orderId"]), e(who), e(sb), e(pi["count"]), e(pi["sz"]),
-                   e(pi["printer"]), e(it["title"][:90]),
-                   "<br><b style='color:#c00'>CHECK - missing data</b>" if it["warning"] else "")))
-    rows.sort(key=lambda r: (r[0], r[1]))
-    out_file.write_text("<!doctype html><meta charset=utf-8><title>%s</title><style>%s</style><h1>%s</h1><table class=list>"
-        "<tr><td></td><td><b>Order</b></td><td><b>Ship by</b></td><td><b>Print</b></td><td><b>Printer</b></td><td><b>Product</b></td></tr>%s</table>"
-        % (e(title), CSS, e(title), "".join(r[2] for r in rows)), encoding="utf-8")
+            if img:
+                thumbs.append("<img src='%s/%s' height=56 title='Item %d'>" % (rel, quote(img), it["n"]))
+        lines = []
+        for (sz, pr, unit), g in groups.items():
+            what = "<b>%d &times; customer-chosen count</b>" % g["n"] if g["choose"] else "<b>%d %s</b>" % (g["total"], unit)
+            lines.append("%s &middot; %s <span class='badge s'>%s</span>%s" % (
+                what, e(sz), e(pr), " <span class=sub>(%d items)</span>" % g["n"] if g["n"] > 1 else ""))
+        n = len(d["items"])
+        row = ("<tr><td><a href='%s/job-ticket.html'><b>%s</b></a>%s<br><span class=sub>%s</span></td><td>%s</td><td class=thumbs>%s%s</td><td>%s</td></tr>"
+               % (rel, e(o["orderId"]), " <span class='badge s'>%d items</span>" % n if n > 1 else "", e(who), "<br>".join(lines),
+                  "".join(thumbs[:12]), " +%d more" % (len(thumbs) - 12) if len(thumbs) > 12 else "",
+                  "<b style='color:#c00'>CHECK - missing data</b>" if flag else ""))
+        orders.append((key or "9999", o.get("createdTime", ""), sb or "No ship-by date", row))
+    orders.sort(key=lambda x: (x[0], x[1]))
+    body, last = [], None
+    for k, c, label, row in orders:
+        if label != last:
+            cnt = sum(1 for x in orders if x[2] == label)
+            body.append("<tr class=day><td colspan=4>%s &mdash; %d order%s</td></tr>" % (e(label), cnt, "" if cnt == 1 else "s"))
+            last = label
+        body.append(row)
+    summary = " &middot; ".join("%s <b>%d</b>" % (e(k), v) for k, v in sorted(ptot.items()))
+    out_file.write_text(
+        "<!doctype html><meta charset=utf-8><title>%s</title><style>%s</style><h1>%s</h1>"
+        "<div class=summary>%d orders%s</div><table class=list><tr><td><b>Order</b></td><td><b>What to print</b></td>"
+        "<td><b>Photos (cropped template of each item)</b></td><td><b>Check</b></td></tr>%s</table>"
+        % (e(title), CSS, e(title), len(orders), (" &middot; To print: " + summary) if summary else "", "".join(body)),
+        encoding="utf-8")
 
 
 def write_index(day_dir):
@@ -550,6 +584,9 @@ def build_orders(rows, api):
             item["customizationUrl"] = url
         item["reportInfo"] = [(k, v.strip()) for k, v in r.items() if v and v.strip()
                               and norm(k) in ("customizationinfo", "itemextensionsdata", "custompage", "customizedpage")]
+        iid = item["orderItemId"]
+        if iid and any(x["orderItemId"] == iid for x in o["orderItems"]):
+            continue   # same line item listed twice
         o["orderItems"].append(item)
     return list(orders.values())
 
@@ -593,6 +630,34 @@ def run_report(cfg, target):
     log(f"Report import complete: {new} order(s) from {len(files)} file(s).")
 
 
+def latest_report():
+    """Newest Seller Central order report in the Downloads folder (a .txt whose first line has 'order-id')."""
+    files = sorted((Path.home() / "Downloads").glob("*.txt"), key=lambda f: f.stat().st_mtime, reverse=True)[:15]
+    for f in files:
+        try:
+            with open(f, encoding="utf-8-sig", errors="replace") as fh:
+                if "order-id" in fh.readline().lower():
+                    return f
+        except OSError:
+            pass
+    return None
+
+
+def ask_for_report(cfg):
+    f = latest_report()
+    if f:
+        when = datetime.fromtimestamp(f.stat().st_mtime).strftime("%b %d %H:%M")
+        prompt = f"Newest order report in Downloads: {f.name} ({when})\nPress Enter to import it, or paste/drag another report here: "
+    else:
+        prompt = "Paste or drag your downloaded order report here, then press Enter: "
+    path = input(prompt).strip().strip('"')
+    if not path and f:
+        path = str(f)
+    if not path:
+        sys.exit("No report given. (To poll Amazon directly instead, run with --poll.)")
+    run_report(cfg, path)
+
+
 # ---------- main ----------
 def run_once(cfg, demo=False, force=False):
     root = Path(cfg["output_dir"])
@@ -616,12 +681,16 @@ def run_once(cfg, demo=False, force=False):
     state_f.write_text(json.dumps(state, indent=1))
     purge(cfg, root)
     log(f"Check complete: {new} new order(s).")
+    if FLAGS["restricted"]:
+        log("WARNING: this mode cannot download photos or customer details - Amazon has not approved this app for restricted data. "
+            "Download an order report in Seller Central and drag it onto import_report.bat instead.")
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--once", action="store_true")
     ap.add_argument("--demo", action="store_true")
+    ap.add_argument("--poll", action="store_true", help="check Amazon every few minutes (cannot get photos yet)")
     ap.add_argument("--force", action="store_true", help="re-download orders already done")
     ap.add_argument("--rebuild", action="store_true", help="re-make tickets and indexes from saved orders")
     ap.add_argument("--report", metavar="FILE_OR_FOLDER", help="import a Seller Central order report")
@@ -637,6 +706,8 @@ def main():
         return run_report(cfg, a.report)
     if a.probe:
         return probe(cfg, a.probe)
+    if not (a.once or a.poll or a.force):   # default: import a downloaded order report
+        return ask_for_report(cfg)
     if not cfg["refresh_token"]:
         sys.exit("Fill in client_id, client_secret and refresh_token in config.json first.")
     while True:
