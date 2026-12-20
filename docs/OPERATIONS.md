@@ -33,6 +33,8 @@ ship-by date on tickets). Save. Columns only appear in reports generated *after*
 - **Photos x copies**: the blue line (e.g. `4 photos x 2 copies each`) is total prints divided evenly over the uploaded photos.
 - **Customer chooses count** (wallet prints): the count comes from the customer's choices. If no single clear number is there, the
   order says **count not found** and appears under **Needs checking** - the program never guesses.
+- `printer` in `products.csv` is Noritsu, Canon, Magnet, Canvas, Cards or Drinkware (mugs, tumblers, bottles). Sheet last checked against the
+  All Listings Report on 2026-12-20.
 - New SKU? It is appended to `products.csv` automatically with a best guess. Open the file (Excel is fine), correct the row,
   save and close it, then run `python photolab_desk.py --rebuild` to refresh all tickets.
 - Delete order folders you no longer need (they hold customer data).

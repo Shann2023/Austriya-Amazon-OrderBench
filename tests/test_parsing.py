@@ -1,5 +1,5 @@
 """Run from the repo folder:  python -m unittest discover tests"""
-import json, sys, tempfile, unittest
+import csv, json, sys, tempfile, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import photolab_desk as p
@@ -103,6 +103,22 @@ class Counts(unittest.TestCase):
     def test_stacked_or_own_box(self):
         self.assertTrue(p.stacked(item(1, images=photos(2), details=placed(("0.jpg", 0), ("1.jpg", 2)))))
         self.assertFalse(p.stacked(item(1, images=photos(2), details=placed(("0.jpg", 0), ("1.jpg", 100)))))
+
+
+class ProductSheet(unittest.TestCase):
+    def test_every_row_is_usable(self):
+        with open(p.APP_DIR / "products.csv", encoding="utf-8-sig", newline="") as fh:
+            rows = list(csv.DictReader(fh))
+        self.assertEqual(len(rows), len({r["sku"] for r in rows}), "duplicate SKU")
+        for r in rows:
+            with self.subTest(sku=r["sku"]):
+                self.assertTrue(r["prints_per_unit"].isdigit() or r["prints_per_unit"] == "choose")
+                self.assertTrue(r["printer"])
+                self.assertTrue(p.size_of(r["size"]) or r["printer"] == "Drinkware")
+
+    def test_sheet_corrects_misleading_titles(self):
+        i = p.product_info("Passport Photo Prints 35 x 45 mm", "Q0-JIKB-5KT8")
+        self.assertEqual((i["size"], i["pack"], i["printer"]), ((1.38, 1.77), 2, "Noritsu"))
 
 
 class Preview(unittest.TestCase):
