@@ -1,0 +1,27 @@
+{
+  "permissions": {
+    "allow": [
+      "Edit(./**)",
+      "Bash(python -m unittest *)",
+      "Bash(python photolab_desk.py --demo)",
+      "Bash(git status)",
+      "Bash(git diff *)",
+      "Bash(git log *)"
+    ],
+    "ask": [
+      "Bash(git commit *)",
+      "Bash(git push *)",
+      "Bash(git push)"
+    ],
+    "deny": [
+      "Bash(git push --force *)",
+      "Bash(git add -f *)",
+      "Bash(git add --force *)",
+      "Read(./config.json)",
+      "Read(//c/PhotoLab/Orders/**)",
+      "Read(//c/Photolab/Orders/**)",
+      "Read(~/Downloads/**)"
+    ],
+    "blockReadsOutsideWorkingDirectories": true
+  }
+}

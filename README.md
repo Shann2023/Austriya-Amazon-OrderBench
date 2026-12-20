@@ -25,8 +25,9 @@ labels are still manual (see [docs/ROADMAP.md](docs/ROADMAP.md)).
    pip install -r requirements.txt
    ```
 3. Try it without Amazon: `python photolab_desk.py --demo` and open `Demo_Orders\<date>\index.html`.
-4. Real use: download an order report (see [docs/OPERATIONS.md](docs/OPERATIONS.md)) and run
-   `python photolab_desk.py --report "C:\path\to\report.txt"` (or drag the file onto `import_report.bat`).
+4. Real use: download an order report (see [docs/OPERATIONS.md](docs/OPERATIONS.md)), then run
+   `python photolab_desk.py` (or press Run in VS Code). It offers the newest report in your Downloads folder -
+   press Enter to import it. You can also drag a report onto `import_report.bat`.
 
 `config.json` is created on first run (copy `config.example.json` for reference). It is only needed for the optional
 Amazon connection and to change folders. **It holds credentials - never commit it.**
@@ -36,10 +37,14 @@ Amazon connection and to change folders. **It holds credentials - never commit i
 |---|---|
 | `photolab_desk.py` | The whole program (single file) |
 | `products.csv` | Product catalog: size, prints per order, finish, printer, notes per SKU |
-| `import_report.bat` / `run.bat` | Windows launchers (drag a report onto the first) |
+| `import_report.bat` | Windows launcher - drag a downloaded order report onto it |
 | `config.example.json` | Settings template |
 | `tests/` | Unit tests: `python -m unittest discover tests` |
 | `docs/` | Operations runbook, developer notes, troubleshooting, roadmap |
+
+## Working with Claude Code
+See [CLAUDE.md](CLAUDE.md) (instructions), [docs/HANDOVER.md](docs/HANDOVER.md) (status, history, what is verified) and
+[docs/PHASE3_PRINT_PIPELINE.md](docs/PHASE3_PRINT_PIPELINE.md) (next task). Permissions are enforced by `.claude/settings.json`.
 
 ## Data protection
 Order folders and reports contain **customer names, addresses and phone numbers**. They are excluded by `.gitignore`;

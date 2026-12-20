@@ -7,9 +7,10 @@ ship-by date on tickets). Save. Columns only appear in reports generated *after*
 
 ## Each day
 1. Seller Central > Orders > Order Reports: generate/download a recent report (7 days is fine).
-2. Drag the downloaded file onto `import_report.bat` (or run `python photolab_desk.py --report "<file>"`).
+2. Run `python photolab_desk.py` (or press Run in VS Code, or double-click `import_report.bat`). It offers the newest
+   report in Downloads - press Enter to import it, or paste/drag a different file. (`--report "<file>"` skips the question.)
    Orders already imported are skipped, so overlapping reports are safe.
-3. Open `C:\PhotoLab\Orders\index.html`. Work top to bottom (soonest ship-by first). Orders marked **CHECK** have missing data.
+3. Open `C:\PhotoLab\Orders\index.html`: one row per order under a ship-by day header, with total prints, printer and a thumbnail of each item. Work top to bottom. Orders marked **CHECK** have missing data.
 4. Open each ticket. Big line = **total prints**, size, printer badge. Below it: how the count was worked out, finish,
    number of photos uploaded. A yellow box is a special instruction from `products.csv`.
    The bordered image is the customer's cropped template; the others are originals. Click an image to open it full size.

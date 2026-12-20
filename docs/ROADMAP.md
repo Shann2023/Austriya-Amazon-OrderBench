@@ -4,6 +4,7 @@
 - Phase 1: report import, image download, job tickets, master list, product catalog, `--rebuild`, tests.
 
 ## Next
+- **Start here:** Phase 3 - see [PHASE3_PRINT_PIPELINE.md](PHASE3_PRINT_PIPELINE.md) (it lists the questions to ask the owner first).
 - **Phase 2 - review screen:** local page with status per order (new / checked / printed / shipped), flags for low-resolution photos, odd crops and cancelled orders.
 - **Phase 3 - resize, route, print:** libvips (`pyvips`) to crop/resize to print size, sRGB output, effective-ppi warning (a 12 MP photo at 44x100 in is ~40 ppi), write into printer hot folders.
   - Canon PRO-4600: Direct Print Plus hot folders (confirm feature in the installed version).

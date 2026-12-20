@@ -11,3 +11,7 @@ SalesDashboard*.csv
 .venv/
 __pycache__/
 *.pyc
+
+# Claude Code personal/local files
+.claude/settings.local.json
+CLAUDE.local.md
