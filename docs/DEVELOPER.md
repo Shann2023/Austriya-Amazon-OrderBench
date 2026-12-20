@@ -19,6 +19,7 @@ and supplies ship-by times.
 |---|---|
 | `--report FILE_OR_FOLDER` | Import a downloaded order report (the working route) |
 | `--rebuild` | Re-make all tickets/indexes from saved `order.json` (after editing `products.csv` or layout) |
+| `--inspect ORDER_ID` | Show how a saved order's choices are laid out, with personal text hidden (owner runs it) |
 | `--demo` | Fake order, no Amazon needed |
 | `--probe ORDER_ID` | Print the *structure* (no values) Amazon returns for an order; diagnoses missing API roles |
 | *(no flag)* | Poll Amazon every `poll_minutes` - **needs restricted roles that are not yet approved** |
@@ -36,7 +37,10 @@ and supplies ship-by times.
   returns only city/state/country, and the restricted-token request fails with
   `Application does not have access to ... [buyerInfo]`. The approval application has not been made; the report route avoids it.
 - The report's **Customized URL** points at an Amazon host (`zme-caps.amazon.com`) and downloads without login (verified Dec 2026).
-- File names inside the customization ZIP decide which image is labelled "Cropped template" (`TEMPLATE_HINTS`). This is a guess; confirm against real orders.
+- `options` reads menu choices (`optionSelection`); `chosen_count` lets them override `products.csv` (real 8x10 and 5x5 listings sell extra
+  copies this way). `stacked` compares photo box positions, so no list of template SKUs is needed.
+- `split_images` finds the preview: JSON `snapshot` file name, else the one file the JSON does not name, else file-name hints (`TEMPLATE_HINTS`).
+  If none work the order is marked CHECK and nothing is counted. Hints alone failed on a real order (Dec 2026).
 - Shipping: Amazon offers Buy Shipping through the Shipping API v2 for merchant-fulfilled orders (not yet built or tested for this account).
 - Size is read from the title (`8x20`, `3.5L x 5W`); short side <= 12 in -> Noritsu (Green III max roll 12 in), larger -> Canon PRO-4600.
 
@@ -44,4 +48,6 @@ and supplies ship-by times.
 - **Order report instead of the API** - avoids Amazon's restricted-role approval; one manual download per day.
 - **Single file, plain Python, local HTML** - easy to run on any Windows PC, no server or database.
 - **`products.csv` overrides parsing** - titles are inconsistent, so the owner can correct any SKU without code changes.
+- **Index ticks live in browser localStorage** (`photolab:<order>:<item>` and `photolab:<order>:packed`) - no server needed, and
+  re-making the page keeps them. Limit: one browser on one PC; sharing between PCs needs a small local server.
 - **Credentials in `config.json`** (git-ignored). Move to Windows Credential Manager if more people use the PC.

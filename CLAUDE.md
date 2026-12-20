@@ -43,7 +43,7 @@ HTML is built with `%` formatting (avoid nested-quote f-strings). Keep the ticke
 ## Gotchas already learned
 - Amazon's API will not give this app customer details or photos (restricted roles not approved). That is why the **order report** route exists. `--poll` mode exists but cannot download photos. Orders API v0 is removed 2027-03-27 (only `buyer_info_v0` uses it).
 - Report column names are matched after normalising (`Ship address 1` -> `shipaddress1`).
-- Image roles ("Cropped template" vs "Original") are **guessed from file names** (`TEMPLATE_HINTS`). Unverified against real ZIPs.
+- The preview image is never a photo to print or count. `split_images` finds it from the JSON; file-name hints (`TEMPLATE_HINTS`) alone failed on a real order.
 - Amazon sometimes lists many line items per order; the index is one row per order.
 
 ## Current status and first task

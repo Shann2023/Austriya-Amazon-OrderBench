@@ -1,5 +1,5 @@
 """Run from the repo folder:  python -m unittest discover tests"""
-import sys, unittest
+import json, sys, tempfile, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import photolab_desk as p
@@ -45,6 +45,126 @@ class ReportImport(unittest.TestCase):
     def test_duplicate_item_ids_are_ignored(self):
         row = {"order-id": "1", "order-item-id": "9", "sku": "A", "product-name": "x", "quantity-purchased": "1"}
         self.assertEqual(len(p.build_orders([row, dict(row)], None)[0]["orderItems"]), 1)
+
+
+def item(n, title="Custom 8x10 Photo Print", **kw):
+    return dict({"n": n, "title": title, "sku": "", "qty": 1, "images": [["item1/preview.png", "Customer's cropped template"]],
+                 "details": [], "warning": ""}, **kw)
+
+
+WALLET = "Custom 3.5x2.5 Wallet Photo Prints 8 Prints | choose 16, 24, 40, or 60"
+
+
+def photos(n):
+    return [["item1/preview.png", "Customer's cropped template"]] + [["item1/%d.jpg" % i, "Original upload"] for i in range(n)]
+
+
+def menu(*choices):
+    """Details the way Amazon's JSON flattens for menus the customer picked from."""
+    return [x for i, (label, v) in enumerate(choices) for x in ([["c [%d] > label" % i, label], ["c [%d] > optionSelection > label" % i, v]])]
+
+
+def placed(*boxes):
+    """Details for photos 0.jpg, 1.jpg... at (file, x) with 100x100 boxes."""
+    return [r for i, (f, x) in enumerate(boxes) for r in (
+        ["b [%d] > children [1] > image > imageName" % i, f], ["b [%d] > position > x" % i, str(x)], ["b [%d] > position > y" % i, "0"],
+        ["b [%d] > dimension > width" % i, "100"], ["b [%d] > dimension > height" % i, "100"])]
+
+
+class Counts(unittest.TestCase):
+    def total(self, title, n, *choices, **kw):
+        return p.job_line(item(1, title, images=photos(n), details=menu(*choices), **kw))
+
+    def test_wallet_choice_is_split_across_photos(self):
+        j = self.total(WALLET, 4, ("Quantity (8-Pack Sets)", "1 Sets (8 prints) - Upload 1 Photo (2 Copies)"))
+        self.assertEqual((j["total"], j["split"]), (8, "4 photos x 2 copies each"))
+
+    def test_choice_overrides_the_fixed_count(self):
+        self.assertEqual(self.total("5x5 Prints, Set of 2", 2, ("Option Dropdown 1", "10 prints (5 sets)"))["total"], 10)
+        self.assertEqual(self.total("8x10 Photo Print", 1, ("Number of Copies", "5 copies ($3.75 each)"))["total"], 5)
+        self.assertEqual(self.total("5x5 Prints, Set of 2", 2, ("Quantity", "3 sets"))["total"], 6)
+        self.assertEqual(self.total("8x10 Photo Print", 1, ("Number of Copies", "5 copies"), qty=2)["total"], 10)
+
+    def test_no_choice_uses_the_product_count(self):
+        self.assertEqual(self.total("5x5 Prints, Set of 2", 2, ("Paper Finish", "Premium Matte"))["total"], 2)
+
+    def test_unclear_choice_is_never_guessed(self):
+        self.assertIsNone(self.total(WALLET, 4)["total"])
+        self.assertIsNone(self.total("8x10 Photo Print", 1, ("Quantity", "Pack 3"))["total"])
+        self.assertIsNone(self.total("8x10 Photo Print", 1, ("A", "8 prints"), ("B", "16 prints"))["total"])
+
+    def test_uneven_photos_are_flagged(self):
+        self.assertTrue(self.total("4x4 Prints - Set of 20", 3)["split"].startswith("CHECK"))
+
+    def test_photo_used_in_several_boxes(self):
+        j = p.job_line(item(1, "2x3 Prints - Set of 4", images=photos(2), details=placed(("0.jpg", 0), ("0.jpg", 100), ("0.jpg", 200), ("1.jpg", 300))))
+        self.assertEqual(j["copies"], {"item1/0.jpg": 3, "item1/1.jpg": 1})
+
+    def test_stacked_or_own_box(self):
+        self.assertTrue(p.stacked(item(1, images=photos(2), details=placed(("0.jpg", 0), ("1.jpg", 2)))))
+        self.assertFalse(p.stacked(item(1, images=photos(2), details=placed(("0.jpg", 0), ("1.jpg", 100)))))
+
+
+class Preview(unittest.TestCase):
+    """Five files with meaningless names: one preview and four uploads."""
+    FILES = [["item1/%s.jpg" % x, "Original upload"] for x in "abcde"]
+    UPLOADS = [["c [%d] > image > imageName" % i, x + ".jpg"] for i, x in enumerate("abde")]
+
+    def test_snapshot_in_json_is_the_preview(self):
+        it = item(1, WALLET, images=self.FILES, details=self.UPLOADS + [["c > snapshot > imageName", "c.jpg"]] + menu(("Copies", "2 Copies")))
+        self.assertEqual(p.split_images(it)[0], ["item1/c.jpg"])
+        self.assertEqual((p.job_line(it)["total"], p.job_line(it)["split"]), (8, "4 photos x 2 copies each"))
+
+    def test_file_the_json_does_not_name_is_the_preview(self):
+        self.assertEqual(p.split_images(item(1, images=self.FILES, details=self.UPLOADS))[0], ["item1/c.jpg"])
+
+    def test_unknown_preview_never_gives_a_count_from_copies(self):
+        it = item(1, WALLET, images=self.FILES, details=menu(("Copies", "2 Copies")))
+        self.assertIsNone(p.job_line(it)["total"])
+        self.assertTrue(p.job_line(item(1, "4x4 Prints - Set of 20", images=self.FILES))["split"].startswith("CHECK"))
+
+
+class Extract(unittest.TestCase):
+    def test_leftover_files_are_not_counted(self):
+        with tempfile.TemporaryDirectory() as t:
+            dest = Path(t) / "item1"
+            dest.mkdir()
+            (dest / "old.jpg").write_bytes(b"x")
+            images, _ = p.extract(p.demo_zip(4), dest)
+            self.assertEqual(len(images), 5)
+
+
+class Index(unittest.TestCase):
+    def build(self, *orders):
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t)
+            for oid, due, items in orders:
+                (root / "day" / oid).mkdir(parents=True)
+                (root / "day" / oid / "order.json").write_text(json.dumps({"items": items, "order": {
+                    "orderId": oid, "buyer": {"buyerName": "Pat O'Test <b>"},
+                    "fulfillment": {"shipByWindow": {"latestDateTime": due}}}}), encoding="utf-8")
+            p.build_index(root / "index.html", sorted(root.glob("*/*/order.json")), "T")
+            return (root / "index.html").read_text(encoding="utf-8")
+
+    def test_days_in_order_and_undated_last(self):
+        h = self.build(("A1", "", [item(1)]), ("B2", "2026-12-16T20:00:00Z", [item(1)]), ("C3", "2026-12-15T20:00:00Z", [item(1)]))
+        pos = [h.index("data-day='%s'" % d) for d in ("2026-12-15", "2026-12-16", "9999")]
+        self.assertEqual(pos, sorted(pos))
+
+    def test_each_item_has_its_own_tick(self):
+        h = self.build(("A1", "", [item(1), item(2, qty=3)]))
+        self.assertIn("data-key='A1:1' data-printer='Noritsu' data-total='1'", h)
+        self.assertIn("data-key='A1:2' data-printer='Noritsu' data-total='3'", h)
+
+    def test_missing_photo_needs_checking_and_names_are_escaped(self):
+        h = self.build(("A1", "", [item(1, images=[])]))
+        self.assertIn("data-check='1'", h)
+        self.assertNotIn("O'Test <b>", h)
+
+    def test_finish(self):
+        self.assertEqual(p.finish_of(item(1, details=[["Paper Finish", "Lustre"]])), "Luster")
+        self.assertEqual(p.finish_of(item(1, details=[["Finish", "Matte"], ["x", "Glossy"]])), "")
+        self.assertEqual(p.finish_of(item(1, details=[["Options", "Matte or Glossy"]])), "")
 
 
 if __name__ == "__main__":

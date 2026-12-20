@@ -10,17 +10,29 @@ ship-by date on tickets). Save. Columns only appear in reports generated *after*
 2. Run `python photolab_desk.py` (or press Run in VS Code, or double-click `import_report.bat`). It offers the newest
    report in Downloads - press Enter to import it, or paste/drag a different file. (`--report "<file>"` skips the question.)
    Orders already imported are skipped, so overlapping reports are safe.
-3. Open `C:\PhotoLab\Orders\index.html`: one row per order under a ship-by day header, with total prints, printer and a thumbnail of each item. Work top to bottom. Orders marked **CHECK** have missing data.
+3. Open `C:\PhotoLab\Orders\index.html` in Chrome or Edge. Orders are grouped by ship-by day, most urgent first:
+   red **LATE**, then **TODAY**, **TOMORROW** and later days. Click a day at the top to jump to it.
+   - Tick **Printed** on each item as it comes off the printer, then **Packed** when the order is packed. Packed unlocks once every item is printed.
+   - Finished orders leave the **To do** list the next time the page is opened or a filter is clicked. Find them under **Finished**; untick to undo.
+   - Use the printer list to work one machine at a time. **Needs checking** lists orders with missing photos or details.
+   - After importing new orders, refresh the page (F5). Ticks are kept.
+   - Ticks are saved **in that browser on that PC only**. Always use the same one, and do not clear its site data.
+     Ticking **Packed** does not tell Amazon anything.
 4. Open each ticket. Big line = **total prints**, size, printer badge. Below it: how the count was worked out, finish,
    number of photos uploaded. A yellow box is a special instruction from `products.csv`.
-   The bordered image is the customer's cropped template; the others are originals. Click an image to open it full size.
+   The image in the orange frame is the preview; the others are the customer's photos. Click an image to open it full size.
 5. Print, pack, and buy the shipping label in Seller Central (still manual). The ticket has a ship-to line and an
    "Open in Seller Central" link (screen only, not printed).
 
 ## Things to know
 - The report also lists shipped/cancelled orders. If `config.json` has Amazon credentials, the program skips orders that
   are no longer unshipped; otherwise check cancelled orders in Seller Central before printing.
-- **Customer chooses count** (wallet prints): count the photos in the folder and check the customer's choices on the ticket.
+- **Orange frame = PREVIEW**: how the customer lined up the photo. Use it for cropping; it is not a photo to print and is not counted.
+  With several photos, the ticket says whether they are stacked in the preview or each has its own box.
+- **Print count**: the quantity the customer picked in the listing menu wins over `prints_per_unit` in `products.csv`.
+- **Photos x copies**: the blue line (e.g. `4 photos x 2 copies each`) is total prints divided evenly over the uploaded photos.
+- **Customer chooses count** (wallet prints): the count comes from the customer's choices. If no single clear number is there, the
+  order says **count not found** and appears under **Needs checking** - the program never guesses.
 - New SKU? It is appended to `products.csv` automatically with a best guess. Open the file (Excel is fine), correct the row,
   save and close it, then run `python photolab_desk.py --rebuild` to refresh all tickets.
 - Delete order folders you no longer need (they hold customer data).
