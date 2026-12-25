@@ -256,7 +256,7 @@ class AmazonStatus(unittest.TestCase):
             if before:
                 (root / "amazon_status.json").write_text(json.dumps(before))
             with mock.patch.object(p, "api_get", side_effect=answer) as api, mock.patch.object(p, "log"):
-                p.check_status({"output_dir": t}, "token", {"A1"})
+                p.check_status({"output_dir": t}, "token", {"A1": {}, "N9": {"createdTime": "2026-12-24T22:00:00Z"}})
             p.build_index(root / "index.html", sorted(root.glob("*/*/order.json")), "T")
             return p.load_status(root), api.call_count, (root / "index.html").read_text(encoding="utf-8")
 
@@ -269,6 +269,12 @@ class AmazonStatus(unittest.TestCase):
     def test_shipped_order_is_marked(self):
         _, _, h = self.check(lambda *a: {"order": {"fulfillment": {"fulfillmentStatus": "SHIPPED"}}})
         self.assertIn("data-id='B2' data-gone='' data-shipped='1'", h)
+
+    def test_new_order_not_imported_is_listed(self):
+        s, _, h = self.check(lambda *a: {"order": {"fulfillment": {"fulfillmentStatus": "UNSHIPPED"}}})
+        self.assertEqual([w["orderId"] for w in s["waiting"]], ["N9"])
+        self.assertIn("1 new order on Amazon not on this list yet", h)
+        self.assertIn("orders-v3/order/N9", h)
 
     def test_failed_check_keeps_the_old_time(self):
         s, _, _ = self.check(RuntimeError("down"), {"checked": "old", "orders": {}})

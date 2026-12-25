@@ -25,6 +25,8 @@ ship-by date on tickets). Save. Columns only appear in reports generated *after*
    - **Automatic Amazon check**: double-click `auto_check_setup.bat` once per computer. Windows then checks Amazon every 15 minutes while the PC
      is on (and soon after it starts), with no window. Press F5 to see the result; the time of the last check is at the top of the worklist.
      To stop it: Task Scheduler > `PhotoLab Desk - check Amazon` > Delete. Problems are written to `photolab.log`.
+   - **New orders not imported yet**: each Amazon check (every 15 minutes with the automatic check) lists them in a yellow box at the top.
+     Download a new order report and import it to get their photos and details.
    - **Cancelled orders**: every import checks Amazon. To check again before printing, double-click `check_orders.bat` and refresh (F5).
      Orders Amazon says are **shipped** count as finished by themselves (no ticks needed).
      Cancelled orders turn red; do not print them, tick **Set aside**. A customer who only *asked* to cancel is not detected.

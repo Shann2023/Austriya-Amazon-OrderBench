@@ -643,6 +643,7 @@ label.t{display:flex;gap:8px;align-items:center;font-weight:600;cursor:pointer;p
 label.t input{width:22px;height:22px;accent-color:#1a7f37}label.t:has(:disabled){opacity:.45;cursor:default}
 .cols{display:grid;grid-template-columns:1fr 210px;gap:14px}.shipinfo{position:static;border:0;border-radius:0;border-left:1px solid #ddd;padding:8px 0 4px 14px;margin-top:8px;display:flex;flex-direction:column;gap:8px;font-size:15px}
 .lbl{background:#e67700;text-align:center}.lbl:hover{background:#b35c00}.order[data-shipped='1'] .lbl,.order[data-gone='1'] .lbl{display:none}
+.newbox{background:#fff3b0;border:2px solid #e67700;border-radius:8px;padding:10px 14px;margin:14px 0 0;font-size:16px}.newbox li{margin:6px 0}.newbox .sc{font-size:13px;padding:4px 10px}
 [hidden]{display:none!important}
 #none{font-size:18px;text-align:center;padding:40px}#nosave{margin:12px 0}
 @media(max-width:700px){.cols{grid-template-columns:1fr}.shipinfo{border-left:0;border-top:1px solid #ddd;padding-left:0}.it{grid-template-columns:72px 1fr}.pic img,.noimg{width:72px;height:72px}.bar{position:static}}
@@ -800,6 +801,21 @@ def index_item(oid, rel, it, folder):
                e(count), e(pi["sz"]), split, e(finish or "see ticket"), e(it["title"].split(" | ")[0][:90]), strip, tips, e(pi["printer"])))
 
 
+def waiting_box(waiting):
+    """New Amazon orders that are not imported yet: the operator downloads a new report to get their photos."""
+    if not waiting:
+        return ""
+    def placed(s):
+        try:
+            return "placed " + datetime.fromisoformat(s.replace("Z", "+00:00")).astimezone().strftime("%b %d, %I:%M %p") + " - "
+        except ValueError:
+            return ""
+    rows = "".join("<li><b>%s</b> - %s%s %s</li>" % (html.escape(w["orderId"]), placed(w.get("placed") or ""),
+                   "ship by " + html.escape(w["shipBy"]) if w.get("shipBy") else "", seller_central(w["orderId"])) for w in waiting)
+    return ("<div class=newbox><b>%d new order%s on Amazon not on this list yet.</b> Download a new order report in Seller Central and "
+            "import it to get the photos.<ul>%s</ul></div>" % (len(waiting), "" if len(waiting) == 1 else "s", rows))
+
+
 def build_index(out_file, order_files, title):
     """The operator's worklist: one card per order under its ship-by day, with Printed / Packed ticks."""
     e, base, days, printers = html.escape, out_file.parent, {}, set()
@@ -837,11 +853,11 @@ def build_index(out_file, order_files, title):
         "<div class=bar><div><h1>%s</h1><b class=left></b></div><div id=days></div><div id=filters>%s"
         "<select id=printer aria-label=Printer><option value=''>All printers</option>%s</select>"
         "<input type=search id=q placeholder='Search name, order number, size or SKU' aria-label=Search></div></div>"
-        "<main><p class=%s>%s</p><div id=nosave class=warn hidden>This browser is not saving your ticks. Open the page in Chrome or Edge, not in a private window.</div>"
+        "<main>%s<p class=%s>%s</p><div id=nosave class=warn hidden>This browser is not saving your ticks. Open the page in Chrome or Edge, not in a private window.</div>"
         "%s<p id=none hidden>No orders here.</p></main><script>%s</script>"
         % (e(title), CSS, INDEX_CSS, e(title), buttons,
-           "".join("<option>%s</option>" % e(p) for p in sorted(printers)), "sub" if amazon.get("checked") else "warn",
-           "Cancelled orders last checked: <b>%s</b>. To check again, double-click check_orders.bat, then refresh this page." % e(amazon["checked"])
+           "".join("<option>%s</option>" % e(p) for p in sorted(printers)), waiting_box(amazon.get("waiting")), "sub" if amazon.get("checked") else "warn",
+           "Amazon last checked: <b>%s</b>. To check again, double-click check_orders.bat, then refresh this page." % e(amazon["checked"])
            if amazon.get("checked") else "Cancelled orders have not been checked. Look in Seller Central before printing.",
            "".join(body), INDEX_JS), encoding="utf-8")
 
@@ -1029,11 +1045,13 @@ def load_status(root):
 
 
 def check_status(cfg, token, unshipped):
-    """Ask Amazon about saved orders that are not in the fresh unshipped list, so cancelled ones get flagged."""
+    """unshipped = {order number: order} from Amazon. Flags saved orders that were cancelled or shipped, and lists new orders
+    that are not imported yet so the operator knows to download a new report."""
     root = Path(cfg["output_dir"])
-    saved, failed = load_status(root), 0
+    saved, failed, have = load_status(root), 0, set()
     for f in root.glob("*/*/order.json"):
         oid = json.loads(f.read_text(encoding="utf-8"))["order"]["orderId"]
+        have.add(oid)
         if oid in unshipped:
             saved["orders"][oid] = "UNSHIPPED"
         elif saved["orders"].get(oid) not in ("SHIPPED", "CANCELLED"):   # those two are final
@@ -1045,6 +1063,8 @@ def check_status(cfg, token, unshipped):
             except Exception as ex:
                 failed += 1
                 log(f"Could not check order {oid} on Amazon: {ex}")
+    saved["waiting"] = [{"orderId": oid, "placed": o.get("createdTime", ""), "shipBy": ship_by(o)[0]}
+                        for oid, o in sorted(unshipped.items(), key=lambda x: ship_by(x[1])[1]) if oid not in have]
     if not failed:   # keep the old time if anything was missed, so the page never looks fresher than it is
         saved["checked"] = datetime.now().strftime("%b %d, %I:%M %p")
     (root / "amazon_status.json").write_text(json.dumps(saved, indent=1), encoding="utf-8")
@@ -1054,7 +1074,7 @@ def check_orders(cfg):
     if not cfg["refresh_token"]:
         sys.exit("Amazon credentials are missing in config.json, so cancelled orders cannot be checked.")
     token = lwa_token(cfg)
-    check_status(cfg, token, {o["orderId"] for o in fetch_orders(cfg, token)})
+    check_status(cfg, token, {o["orderId"]: o for o in fetch_orders(cfg, token)})
     rebuild(cfg)
 
 
