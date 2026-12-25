@@ -258,7 +258,6 @@ figure{margin:0}figure img{display:block;max-height:340px;max-width:100%;border:
 figure.main img{max-height:380px;border:6px solid #e67700}figure.main b{background:#e67700;color:#fff;padding:1px 6px}.many figure:not(.main) img{max-height:150px}figcaption{font-size:12px;margin-top:3px}
 .how{font-size:15px;margin:2px 0 6px}.note{background:#fff3b0;border:1px solid #d4a800;padding:6px 8px;border-radius:6px;margin-top:6px;font-weight:600}
 .warn{background:#fde8e8;border:1px solid #c00;padding:8px;border-radius:6px;margin:8px 0}
-.ship-to{font-size:12px;color:var(--mut);border-top:1px dashed var(--line);margin-top:12px;padding-top:6px}
 details{margin-top:10px;font-size:13px}table{border-collapse:collapse;width:100%}
 td{border-bottom:1px solid #eee;padding:3px 8px;vertical-align:top}td:first-child{color:var(--mut);width:35%}
 table.q{font-size:15px}table.q td{border-color:var(--line);padding:5px 8px}table.q td:first-child{color:#111}
@@ -266,6 +265,9 @@ table.q{font-size:15px}table.q td{border-color:var(--line);padding:5px 8px}table
 a{color:#06c}.back{position:sticky;top:8px;z-index:1;display:inline-block;background:#111;color:#fff;font-weight:700;font-size:16px;text-decoration:none;padding:10px 16px;border-radius:6px;margin-bottom:12px}.back:hover{background:#444}
 .sc{display:inline-block;background:#0b5cad;color:#fff;font-weight:700;font-size:15px;text-decoration:none;padding:9px 14px;border-radius:6px;white-space:nowrap}.sc:hover{background:#084a8c}
 .cancel{background:#b00020;color:#fff;font-weight:800;font-size:20px;padding:8px 12px;border-radius:6px;margin:10px 0}
+.cols{display:grid;grid-template-columns:1fr 220px;gap:16px;align-items:start}.shipinfo{position:sticky;top:64px;border:2px solid #111;border-radius:8px;padding:12px;margin-top:14px;display:flex;flex-direction:column;gap:8px}
+.shipinfo div{font-size:15px}.shipinfo b{font-size:17px}.shipinfo .sub{font-size:13px}.shipinfo .chk{color:#b00020}.shipinfo .tip{background:#fff3b0;padding:6px;border-radius:4px}.lbl{background:#e67700;text-align:center}.lbl:hover{background:#b35c00}
+@media(max-width:800px){.cols{grid-template-columns:1fr}.shipinfo{position:static}}
 @media print{body{margin:8mm}.sc,.back,details{display:none}a{color:#000;text-decoration:none}}
 """
 
@@ -496,13 +498,6 @@ def clean_rows(details):
     return key, rest
 
 
-def addr_line(order):
-    a = (order.get("recipient") or {}).get("deliveryAddress") or {}
-    parts = [a.get("name"), a.get("addressLine1"), a.get("addressLine2"), a.get("addressLine3"),
-             " ".join(filter(None, [a.get("city"), a.get("stateOrRegion"), a.get("postalCode")]))]
-    return " &middot; ".join(html.escape(str(x)) for x in parts if x) or "(not available)"
-
-
 MIN_PPI_SMALL, MIN_PPI_LARGE = 150, 100   # short side up to NORITSU_MAX / larger prints, which are viewed from further away
 
 
@@ -554,6 +549,28 @@ def crop_tip(it):
     return "Crop like the preview."
 
 
+def ship_panel(order, status="", ticket=False):
+    """Right-hand shipping panel. The ticket also keeps the full address and delivery note: Seller Central hides the street address
+    some time after shipping, and a lost package may need to be reprinted and sent again."""
+    e, s = html.escape, order.get("shipping") or {}
+    a = (order.get("recipient") or {}).get("deliveryAddress") or {}
+    level = s.get("level") or s.get("service") or ""   # "Expedited" reads better than the service name "Exp US D2D Dom"
+    fast = level and not re.search("standard|free economy", level, re.I)   # anything faster needs the matching label
+    deliver = ship_by({"fulfillment": {"shipByWindow": {"latestDateTime": s.get("deliverBy", "")}}})[0]   # same Pacific-time date logic
+    place = ", ".join(filter(None, [a.get("city"), " ".join(filter(None, [a.get("stateOrRegion"), a.get("postalCode")]))]))
+    where = [a.get("name"), a.get("addressLine1"), a.get("addressLine2"), a.get("addressLine3"), place,
+             a.get("countryCode") if a.get("countryCode") not in (None, "", "US") else ""] if ticket else [a.get("name"), place]
+    rows = [("Ship by", ship_by(order)[0]), ("Service", level), ("Deliver by", deliver), ("Ship to", "<br>".join(e(x) for x in where if x))]
+    out = "".join("<div><span class=sub>%s</span><br><b%s>%s</b></div>" % (k, " class=chk" if k == "Service" and fast else "", v if k == "Ship to" else e(v))
+                  for k, v in rows if v)
+    if ticket and s.get("instructions"):
+        out += "<div class=tip>Delivery note: %s</div>" % e(s["instructions"])
+    if status not in ("SHIPPED", "CANCELLED"):
+        out += ("<a class='sc lbl' href='https://sellercentral.amazon.com/orders-v3/order/%s' target=_blank rel=noopener>Print Label &#8599;</a>"
+                % quote(order["orderId"]))
+    return "<aside class=shipinfo>%s</aside>" % out
+
+
 def seller_central(oid):
     return "<a class=sc href='https://sellercentral.amazon.com/orders-v3/order/%s' target=_blank rel=noopener>Open in Seller Central &#8599;</a>" % quote(oid)
 
@@ -566,7 +583,7 @@ def ticket_html(order, items, folder, status=""):
            "<a class=back href='../../index.html' onclick='if(history.length>1){history.back();return false}'>&#8592; Go back to orders</a>"
            "<div class=top><div><div class=oid>Order %s</div><div class=sub>Placed %s%s</div></div>%s<div class=ship>%s</div></div>%s"
            % (e(order["orderId"]), e((order.get("createdTime") or "")[:10]), " &middot; <b>%d items</b>" % len(items) if len(items) > 1 else "", seller_central(order["orderId"]),
-              ("Ship by " + e(sb)) if sb else "", "<div class=cancel>CANCELLED ON AMAZON - DO NOT PRINT</div>" if status == "CANCELLED" else "")]
+              ("Ship by " + e(sb)) if sb else "", "<div class=cancel>CANCELLED ON AMAZON - DO NOT PRINT</div>" if status == "CANCELLED" else "") + "<div class=cols><div>"]
     for it in items:
         pi = job_line(it)
         label = "<div class=sub><b>Item %d of %d</b></div>" % (it["n"], len(items)) if len(items) > 1 else ""
@@ -596,7 +613,7 @@ def ticket_html(order, items, folder, status=""):
             out.append("<details><summary>All customization data (%d fields)</summary><table>%s</table></details>" % (
                 len(rest), "".join("<tr><td>%s</td><td>%s</td></tr>" % (e(k), e(v)) for k, v in rest)))
         out.append("</div>")
-    out.append("<div class=ship-to>Ship to: %s</div>" % addr_line(order))
+    out.append("</div>%s</div>" % ship_panel(order, status, ticket=True))
     return "".join(out)
 
 
@@ -624,9 +641,11 @@ button{cursor:pointer}button.on{background:#111;color:#fff}input[type=search]{fl
 .n{font-size:22px;font-weight:800}.chk{color:#b00020;font-weight:700}.tip{background:#fff3b0;padding:2px 6px;border-radius:4px}
 label.t{display:flex;gap:8px;align-items:center;font-weight:600;cursor:pointer;padding:8px 12px;border:1px solid #888;border-radius:6px;background:#fff}
 label.t input{width:22px;height:22px;accent-color:#1a7f37}label.t:has(:disabled){opacity:.45;cursor:default}
+.cols{display:grid;grid-template-columns:1fr 210px;gap:14px}.shipinfo{position:static;border:0;border-radius:0;border-left:1px solid #ddd;padding:8px 0 4px 14px;margin-top:8px;display:flex;flex-direction:column;gap:8px;font-size:15px}
+.lbl{background:#e67700;text-align:center}.lbl:hover{background:#b35c00}.order[data-shipped='1'] .lbl,.order[data-gone='1'] .lbl{display:none}
 [hidden]{display:none!important}
 #none{font-size:18px;text-align:center;padding:40px}#nosave{margin:12px 0}
-@media(max-width:700px){.it{grid-template-columns:72px 1fr}.pic img,.noimg{width:72px;height:72px}.bar{position:static}}
+@media(max-width:700px){.cols{grid-template-columns:1fr}.shipinfo{border-left:0;border-top:1px solid #ddd;padding-left:0}.it{grid-template-columns:72px 1fr}.pic img,.noimg{width:72px;height:72px}.bar{position:static}}
 @media print{body{background:#fff}.bar{position:static}.bar>div:not(:first-child),button{display:none}}
 """
 
@@ -800,12 +819,12 @@ def build_index(out_file, order_files, title):
         find = " ".join([oid, who] + ["%s %s %s" % (it["sku"], it["title"], job_line(it)["sz"].replace(" ", "")) for it in items]).lower()
         card = ("<article class=order data-id='%s' data-gone='%s' data-shipped='%s' data-check='%s' data-find='%s'><div class=head><span class=who>%s</span>"
                 "<a href='%s/job-ticket.html'>%s</a>%s%s<span class=st></span>%s<button class=allp>Mark all items printed</button>"
-                "<label class=t><input type=checkbox class=packed> %s</label></div>%s%s</article>"
+                "<label class=t><input type=checkbox class=packed> %s</label></div>%s<div class=cols><div>%s</div>%s</div></article>"
                 % (e(oid), "1" if gone else "", "1" if status == "SHIPPED" else "", "1" if check else "", e(find), e(who), rel, e(oid),
                    "<span class='badge s'>%d items</span>" % len(items) if len(items) > 1 else "",
                    "", seller_central(oid),
                    "Set aside" if gone else "Packed", "<div class=cancel>CANCELLED ON AMAZON - DO NOT PRINT</div>" if gone else "",
-                   "".join(index_item(oid, rel, it, f.parent) for it in items)))
+                   "".join(index_item(oid, rel, it, f.parent) for it in items), ship_panel(o)))
         days.setdefault((key or "9999", sb or "No ship-by date"), []).append((o.get("createdTime", ""), card))
     body = ["<section class=day id='d%s' data-day='%s' data-label='%s'><h2><span class=when></span><span>%s</span>"
             "<span class=prog></span><button class=dayall>Mark whole day finished</button></h2>%s</section>"
@@ -970,6 +989,7 @@ def demo_orders():
                 "recipient": {"deliveryAddress": {"name": name, "addressLine1": "1 Main St", "city": "Plainfield",
                                                   "stateOrRegion": "NJ", "postalCode": "07060", "countryCode": "US"}},
                 "fulfillment": {"shipByWindow": {"latestDateTime": due}},
+                "shipping": {"level": "Expedited" if n == 2 else "Standard", "deliverBy": due, "instructions": "Leave at back door" if n == 2 else ""},
                 "orderItems": [dict({"orderItemId": str(i), "quantityOrdered": q, "product": {"title": t, "sellerSku": "DEMO-%d-%d" % (n, i)}},
                                     **({"customizationUrl": "demo:%d" % photo} if photo else {})) for i, (t, q, photo) in enumerate(items, 1)]}
     return [order(1, "Jane Sample", -1, ("Custom 8x10 Photo Print - Matte or Glossy Finish", 3, True)),
@@ -1049,6 +1069,8 @@ def build_orders(rows, api):
             "orderId": oid, "createdTime": base.get("createdTime") or pick(r, "purchasedate"),
             "fulfillment": base.get("fulfillment") or ({"shipByWindow": {"latestDateTime": pick(r, "latestshipdate")}} if pick(r, "latestshipdate") else {}),
             "orderItems": [],
+            "shipping": {"level": pick(r, "shipservicelevel"), "service": pick(r, "shipservicename"),
+                         "deliverBy": pick(r, "latestdeliverydate"), "instructions": pick(r, "deliveryinstructions")},
             "buyer": {"buyerName": pick(r, "recipientname", "buyername")},
             "recipient": {"deliveryAddress": {
                 "name": pick(r, "recipientname", "buyername"), "addressLine1": pick(r, "shipaddress1"),
@@ -1097,6 +1119,11 @@ def run_report(cfg, target):
             log(f"Skipped {oid}: not unshipped on Amazon (shipped or cancelled).")
             continue
         if oid in state and (root / state[oid]).exists():
+            f = root / state[oid] / "order.json"   # still refresh shipping details, e.g. for orders saved before they were kept
+            d = json.loads(f.read_text(encoding="utf-8"))
+            if d["order"].get("shipping") != o["shipping"]:
+                d["order"]["shipping"] = o["shipping"]
+                f.write_text(json.dumps(d, indent=2), encoding="utf-8")
             continue
         try:
             folder, ok = process_order(cfg, o, token, root, fallback=False)

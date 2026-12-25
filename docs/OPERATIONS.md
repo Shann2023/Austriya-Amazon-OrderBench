@@ -17,6 +17,9 @@ ship-by date on tickets). Save. Columns only appear in reports generated *after*
    - Use the printer list to work one machine at a time. **Needs checking** lists orders with missing photos or details.
    - After importing new orders, refresh the page (F5). Ticks are kept.
    - Click an order number or picture to open its ticket; **Go back to orders** returns to the same place on the worklist.
+   - **Shipping panel** (right side of each order and of each ticket): ship-by date, shipping service (red if faster than Standard - buy the matching label),
+     deliver-by date and ship-to city. The ticket's panel also has the **full street address** and the customer's **delivery note**, so a lost package
+     can be reprinted and resent after Seller Central stops showing the address. **Print Label** opens the order in Seller Central to buy and print the label.
    - **Open in Seller Central** (blue button on every order and ticket): use it whenever something looks off.
    - **LOW QUALITY** means the photo is too small for the print size (under 150 dots per inch, or 100 for prints over 12 in wide).
    - **Automatic Amazon check**: double-click `auto_check_setup.bat` once per computer. Windows then checks Amazon every 15 minutes while the PC

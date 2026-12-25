@@ -307,6 +307,27 @@ class Index(unittest.TestCase):
         self.assertIn("data-key='A1:1' data-printer='Noritsu' data-total='1'", h)
         self.assertIn("data-key='A1:2' data-printer='Noritsu' data-total='3'", h)
 
+    def test_ship_panel(self):
+        o = {"orderId": "A1", "shipping": {"level": "Expedited", "service": "Exp US D2D Dom", "deliverBy": "", "instructions": "Leave <at> door"},
+             "recipient": {"deliveryAddress": {"name": "Pat", "addressLine1": "1 Elm St", "city": "Newark", "stateOrRegion": "NJ", "postalCode": "07102"}}}
+        h = p.ship_panel(o)
+        self.assertIn("<b class=chk>Expedited</b>", h)
+        self.assertIn("<b>Pat<br>Newark, NJ 07102</b>", h)
+        self.assertNotIn("door", h)   # street and note only on the ticket
+        self.assertIn("orders-v3/order/A1' target=_blank", h)
+        t = p.ship_panel(o, ticket=True)
+        self.assertIn("<b>Pat<br>1 Elm St<br>Newark, NJ 07102</b>", t)
+        self.assertIn("Leave &lt;at&gt; door", t)
+        self.assertNotIn("chk", p.ship_panel(dict(o, shipping={"level": "Standard", "service": "Std US D2D Dom"})))
+        self.assertNotIn("Print Label", p.ship_panel(o, "SHIPPED"))
+        self.assertIn("Print Label", p.ticket_html(o, [], Path("nowhere")))
+
+    def test_report_keeps_shipping_details(self):
+        rows = [{"order-id": "1", "sku": "A", "ship-service-level": "Expedited", "latest-delivery-date": "2026-12-30T07:59:59Z",
+                 "delivery-Instructions": "Gate code 12"}]
+        self.assertEqual(p.build_orders(rows, None)[0]["shipping"],
+                         {"level": "Expedited", "service": "", "deliverBy": "2026-12-30T07:59:59Z", "instructions": "Gate code 12"})
+
     def test_missing_photo_needs_checking_and_names_are_escaped(self):
         h = self.build(("A1", "", [item(1, images=[])]))
         self.assertIn("data-check='1'", h)
