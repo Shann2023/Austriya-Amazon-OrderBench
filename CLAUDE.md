@@ -35,7 +35,7 @@ python photolab_desk.py --check           # ask Amazon for cancelled orders, the
 ## Code map (`photolab_desk.py`)
 `run_report` -> `read_report` / `build_orders` -> `process_order` -> `extract` (downloads + unpacks customization files) ->
 `ticket_html`, `build_index`. Product logic: `product_info` / `job_line` + `products.csv` (size, prints per unit, finish, printer).
-2x3 mini prints (branch `mini-sheets`): `mini_cells` / `buyer_crop` rebuild the customer's crop from Amazon's `buyerPlacement`,
+2x3 mini prints: `mini_cells` / `buyer_crop` rebuild the customer's crop from Amazon's `buyerPlacement`,
 `make_sheets` puts four on a 4x6 sheet, `bars_tip` flags black bars. `ship_by` = Amazon deadline in Pacific time. State in `state.json` inside the Orders folder.
 
 ## Conventions

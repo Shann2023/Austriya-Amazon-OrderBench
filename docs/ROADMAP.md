@@ -8,8 +8,8 @@
 ## Next
 - **Start here:** finish the worklist with the owner, then install on the lab PC and test on the Noritsu PC (Chrome).
 - **"To print" folder:** one folder per order under each printer, with the copies in the file name. Built; check how the Noritsu job list shows it.
-- **2x3 mini prints on 4x6 sheets** (branch `mini-sheets`, trial): built from the customer's own crop. To do: print a sheet borderless on the
-  Noritsu and measure the cut pieces; try it on live orders; then merge.
+- **2x3 mini prints on 4x6 sheets:** built from the customer's own crop. To do: print a sheet borderless on the Noritsu and measure
+  the cut pieces; watch the first live orders.
 - **Re-crop in the app before printing** (idea): let the operator adjust a photo's crop on the ticket, e.g. to remove black bars, and
   rebuild the sheet, instead of fixing it in Photoshop.
 - **Remove the daily manual report download** (see restricted roles below).

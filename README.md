@@ -35,8 +35,8 @@ to the same place on the worklist.
 
 **To print folder**: one folder per order under each printer, ready to open in the printer software:
 `Noritsu\3.5x2.5 Glossy - Customer - 113-...\2 copies of 3.5x2.5 Glossy - photo 2 of 4.jpg`.
-Orders that need a look go under `CHECK FIRST`. Photos are not cropped - follow the preview. (Trial on branch `mini-sheets`: 2x3 mini prints
-come as ready-cropped 4x6 sheets, four per sheet, to cut by hand.) Delete or move a folder once
+Orders that need a look go under `CHECK FIRST`. Photos are not cropped - follow the preview. Exception: 2x3 mini prints
+come as ready-cropped 4x6 sheets, four per sheet, to cut by hand. Delete or move a folder once
 printed; it will not come back. Shipped and cancelled orders are removed automatically.
 
 ## Setup (Windows)
