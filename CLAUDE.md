@@ -1,4 +1,4 @@
-# PhotoLab Desk - guide for Claude Code
+# Austriya Amazon OrderBench - guide for Claude Code
 
 Internal tool for **Austriya Photo** (New Jersey, USA; sells custom photo prints and magnets on Amazon.com via Amazon Custom).
 It turns a downloaded Amazon order report into one folder per order (customer photos + print-operator job ticket) and a
@@ -35,7 +35,8 @@ python photolab_desk.py --check           # ask Amazon for cancelled orders, the
 ## Code map (`photolab_desk.py`)
 `run_report` -> `read_report` / `build_orders` -> `process_order` -> `extract` (downloads + unpacks customization files) ->
 `ticket_html`, `build_index`. Product logic: `product_info` / `job_line` + `products.csv` (size, prints per unit, finish, printer).
-`ship_by` = Amazon deadline in Pacific time. State in `state.json` inside the Orders folder.
+2x3 mini prints: `mini_cells` / `buyer_crop` rebuild the customer's crop from Amazon's `buyerPlacement`,
+`make_sheets` puts four on a 4x6 sheet, `bars_tip` flags black bars. `ship_by` = Amazon deadline in Pacific time. State in `state.json` inside the Orders folder.
 
 ## Conventions
 Python 3, plain functions, stdlib + requests + Pillow. Use `pathlib`; the owner's machine is Windows (backslashes, files can be locked by Excel).

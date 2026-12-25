@@ -1,4 +1,4 @@
-# PhotoLab Desk
+# Austriya Amazon OrderBench
 
 Order-prep tool for **Austriya Photo** (New Jersey, USA), which sells custom photo prints and magnets on Amazon.com through
 **Amazon Custom**. It replaces opening each order by hand, downloading the customer's photos and working out what to print.
@@ -24,7 +24,7 @@ the lab. Printing to the Noritsu / Canon and buying shipping labels are still ma
 - Each order: preview (orange frame - how the customer cropped it, not a photo to print), total prints, copies per photo,
   size, finish, printer, and a **shipping panel** (ship by, service - red if faster than Standard, deliver by, city).
 - Tick **Printed** per item and **Packed** per order. **Put back to To do** reopens a finished order (e.g. a reprint).
-- Filters: To do, Ready to pack, **Needs checking** (missing photos, unclear counts, low-quality photos, retouch requests,
+- Filters: To do, Ready to pack, **Needs checking** (missing photos, unclear counts, very low-quality photos, retouch requests,
   cancelled orders), Finished, All; plus printer and search.
 - Buttons: **Open in Seller Central** to double-check an order, **Print Label** to buy the label there.
 - Ticks are saved in that browser on that PC only.
@@ -35,17 +35,18 @@ to the same place on the worklist.
 
 **To print folder**: one folder per order under each printer, ready to open in the printer software:
 `Noritsu\3.5x2.5 Glossy - Customer - 113-...\2 copies of 3.5x2.5 Glossy - photo 2 of 4.jpg`.
-Orders that need a look go under `CHECK FIRST`. Photos are not cropped - follow the preview. Delete or move a folder once
+Orders that need a look go under `CHECK FIRST`. Photos are not cropped - follow the preview. Exception: 2x3 mini prints
+come as ready-cropped 4x6 sheets, four per sheet, to cut by hand. Delete or move a folder once
 printed; it will not come back. Shipped and cancelled orders are removed automatically.
 
 ## Install on a lab computer (no Python needed)
-1. On the owner's PC, double-click `build_app.bat`. It makes `dist\PhotoLab Desk.zip` (the program as a Windows app).
-2. Copy the zip to the lab computer (USB stick or Google Drive) and unzip it, e.g. to `C:\PhotoLab\PhotoLab Desk`.
+1. On the owner's PC, double-click `build_app.bat`. It makes `dist\Austriya Amazon OrderBench.zip` (the program as a Windows app).
+2. Copy the zip to the lab computer (USB stick or Google Drive) and unzip it, e.g. to `C:\PhotoLab\Austriya Amazon OrderBench`.
 3. Copy the owner's `config.json` (Amazon keys) into that folder - separately, never by email or GitHub.
 4. Double-click **Setup** in that folder and type the shared orders folder (e.g. `\\LAB-PC\Orders`). It adds two desktop
    icons and turns on the 15-minute Amazon check. Windows may say "Windows protected your PC" the first time: **More info > Run anyway**.
 
-Every morning: download the order report and **drag it onto the "PhotoLab Desk - drop report here" icon**. The worklist opens
+Every morning: download the order report and **drag it onto the "Austriya Amazon OrderBench - drop report here" icon**. The worklist opens
 when the import is done; the **Orders to print** icon opens it any time. To update the app, rebuild and unzip the new folder
 over the old one (orders and ticks are kept).
 
@@ -60,13 +61,14 @@ over the old one (orders and ticks are kept).
 3. In Seller Central turn on the extra report columns listed in [docs/OPERATIONS.md](docs/OPERATIONS.md).
 4. Optional Amazon connection (shipped/cancelled/new-order checks): fill in `config.json` (created on first run; see
    `config.example.json`). **It holds credentials - never commit or share it.**
-5. Double-click `setup.bat` once: it asks where orders go, adds the desktop icons and checks Amazon every 15 minutes.
+5. Double-click `setup.bat` once: it asks where orders go, adds the desktop icons and checks Amazon every 15 minutes,
+   and makes the worklist's **Check Amazon now** button work.
 
 ## Daily use
 | Do | How |
 |---|---|
 | Import today's orders | Download an order report, then `python photolab_desk.py` (offers the newest report in Downloads - press Enter), or drag the report onto `import_report.bat` |
-| Check Amazon now | Double-click `check_orders.bat` (or `python photolab_desk.py --check`), then F5 |
+| Check Amazon now | Press **Check Amazon now** on the worklist (needs Setup run once). The page reloads itself. Or double-click `check_orders.bat` |
 | After editing `products.csv` | Save and close Excel, then `python photolab_desk.py --rebuild` |
 | Something looks wrong | See [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md); details are in `photolab.log` |
 

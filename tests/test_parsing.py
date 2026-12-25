@@ -168,8 +168,13 @@ class LowQuality(unittest.TestCase):
             p.build_index(Path(t) / "index.html", [folder / "order.json"], "T")
             h = (Path(t) / "index.html").read_text(encoding="utf-8")
             self.assertIn("about 100 dots per inch", h)
-            self.assertIn("data-id='A1' data-gone='' data-shipped='' data-check='1'", h)
+            self.assertIn("data-id='A1' data-gone='' data-shipped='' data-check=''", h)   # warned, but 100 is not low enough to hold
             self.assertIn("about 100 dots per inch", p.ticket_html({"orderId": "A1"}, [it], folder))
+            self.assertEqual(p.print_files({"orderId": "A1"}, [it], folder)["item1/0.jpg"],
+                             "Noritsu/8x10 finish - see ticket - customer - A1/1 copy of 8x10 finish - see ticket - photo 1 of 1 - LOW QUALITY.jpg")
+            Image.new("1", (790, 990)).save(folder / "item1" / "0.jpg")
+            p.pixels.cache_clear()
+            self.assertTrue(p.needs_check(it, folder))   # 99 dpi: held
 
     def test_unreadable_photo_does_not_crash(self):
         self.assertEqual(p.low_quality(item(1, images=photos(1)), Path("nowhere")), {})
@@ -327,6 +332,12 @@ class Index(unittest.TestCase):
             p.build_index(root / "index.html", sorted(root.glob("*/*/order.json")), "T")
             return (root / "index.html").read_text(encoding="utf-8")
 
+    def test_check_button_replaces_the_bat_file(self):
+        page = self.build(("A1", "2026-12-15T07:59:59Z", [item(1)]))
+        self.assertIn("<button id=check>Check Amazon now</button>", page)
+        self.assertIn("<b id=checked data-at=", page)
+        self.assertNotIn("check_orders.bat", page)
+
     def test_days_in_order_and_undated_last(self):
         h = self.build(("A1", "", [item(1)]), ("B2", "2026-12-16T20:00:00Z", [item(1)]), ("C3", "2026-12-15T20:00:00Z", [item(1)]))
         pos = [h.index("data-day='%s'" % d) for d in ("2026-12-15", "2026-12-16", "9999")]
@@ -371,6 +382,69 @@ class Index(unittest.TestCase):
         self.assertEqual(p.finish_of(item(1, details=[["Paper Finish", "Lustre"]])), "Luster")
         self.assertEqual(p.finish_of(item(1, details=[["Finish", "Matte"], ["x", "Glossy"]])), "")
         self.assertEqual(p.finish_of(item(1, details=[["Options", "Matte or Glossy"]])), "")
+
+
+class MiniSheets(unittest.TestCase):
+    """2x3 mini prints are too small for the Noritsu: four go on one 4x6 sheet, cropped the way the customer set it."""
+    MINI = "Austriya 2x3 Custom Mini Photo Prints - Glossy - 8 Prints"
+
+    def setUp(self):
+        from PIL import Image
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        self.root = Path(t.name)
+        self.folder = self.root / "day" / "A1"
+        (self.folder / "item1").mkdir(parents=True)
+        im = Image.new("RGB", (400, 600), "red")
+        im.paste((0, 255, 0), (200, 0, 400, 300))   # the customer zoomed in on this green corner
+        im.save(self.folder / "item1" / "0.png")
+        p.pixels.cache_clear()
+
+    def files(self, details):
+        it = item(1, self.MINI, images=[["item1/preview.png", "Customer's cropped template"], ["item1/0.png", "Original upload"]], details=details)
+        (self.folder / "order.json").write_text(json.dumps({"order": {"orderId": "A1", "buyer": {"buyerName": "Pat Lee"}}, "items": [it]}))
+        p.fill_to_print(self.root)
+        base = self.root / "To print"
+        return sorted(f.relative_to(base).as_posix() for f in base.rglob("*") if f.is_file())
+
+    BOX = [["b > c > image > imageName", "0.png"], ["b > position > x", "10"], ["b > position > y", "10"],
+           ["b > dimension > width", "100"], ["b > dimension > height", "150"]]
+    ZOOM = [["b > buyerPlacement > position > x", "-90"], ["b > buyerPlacement > position > y", "10"],
+            ["b > buyerPlacement > dimension > width", "400"], ["b > buyerPlacement > dimension > height", "600"],
+            ["b > buyerPlacement > scale > scaleX", "0.5"], ["b > buyerPlacement > scale > scaleY", "0.5"], ["b > buyerPlacement > angleOfRotation", "0"]]
+
+    def test_only_plain_mini_prints(self):
+        self.assertTrue(p.is_mini(item(1, self.MINI)))
+        self.assertFalse(p.is_mini(item(1, "Austriya Custom 2x3 Retro Style Photo Prints, Set of 8 with Personalized Text (2x3)")))
+        self.assertFalse(p.is_mini(item(1, "Custom 4x6 Mini Photo Prints")))
+
+    def test_sheets_use_the_customers_crop(self):
+        from PIL import Image
+        names = self.files(self.BOX + self.ZOOM)
+        self.assertEqual(names, ["Noritsu/2x3 Glossy - Pat Lee - A1/1 copy of 4x6 Glossy - sheet %d of 2 - cut into 2x3.jpg" % i for i in (1, 2)])
+        with Image.open(self.root / "To print" / names[0]) as sheet:
+            self.assertEqual(sheet.size, (1200, 1800))
+            for spot in ((20, 20), (580, 880), (620, 920), (1180, 1780)):   # corners of the first and last print
+                r, g, b = sheet.getpixel(spot)
+                self.assertTrue(g > 200 and r < 60, spot)
+
+    def test_black_bars_are_flagged_but_still_printed(self):
+        from PIL import Image
+        im = Image.new("RGB", (400, 600), "black")   # like a phone screenshot: bars above and below the picture
+        im.paste((0, 255, 0), (0, 150, 400, 450))
+        im.save(self.folder / "item1" / "0.png")
+        full = self.BOX + [[k, {"-90": "10", "0.5": "0.25"}.get(v, v)] for k, v in self.ZOOM]
+        self.assertFalse(self.files(full)[0].startswith("CHECK"))
+        self.assertIn("Black or blank bars at the edge of sheet 1 of 2, print 1;", p.bars_tip(self.folder))
+
+    def test_clean_photos_have_no_bars_flag(self):
+        self.files(self.BOX + self.ZOOM)
+        self.assertEqual(p.bars_tip(self.folder), "")
+
+    def test_no_crop_from_amazon_is_centred_and_checked(self):
+        self.assertTrue(all(n.startswith("CHECK FIRST/Noritsu/2x3 Glossy") for n in self.files(self.BOX)))
+        self.assertIn("middle of the photo was used", (p.ticket_html({"orderId": "A1"}, json.loads(
+            (self.folder / "order.json").read_text())["items"], self.folder)))
 
 
 if __name__ == "__main__":
