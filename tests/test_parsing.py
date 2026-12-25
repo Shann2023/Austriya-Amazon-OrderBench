@@ -168,7 +168,7 @@ class LowQuality(unittest.TestCase):
             p.build_index(Path(t) / "index.html", [folder / "order.json"], "T")
             h = (Path(t) / "index.html").read_text(encoding="utf-8")
             self.assertIn("about 100 dots per inch", h)
-            self.assertIn("data-id='A1' data-gone='' data-check='1'", h)
+            self.assertIn("data-id='A1' data-gone='' data-shipped='' data-check='1'", h)
             self.assertIn("about 100 dots per inch", p.ticket_html({"orderId": "A1"}, [it], folder))
 
     def test_unreadable_photo_does_not_crash(self):
@@ -192,8 +192,12 @@ class AmazonStatus(unittest.TestCase):
     def test_cancelled_order_is_flagged(self):
         s, calls, h = self.check(lambda *a: {"order": {"fulfillment": {"fulfillmentStatus": "CANCELLED"}}})
         self.assertEqual((s["orders"], calls), ({"A1": "UNSHIPPED", "B2": "CANCELLED"}, 1))
-        self.assertIn("data-id='B2' data-gone='1' data-check='1'", h)
-        self.assertIn("data-id='A1' data-gone='' data-check=''", h)
+        self.assertIn("data-id='B2' data-gone='1' data-shipped='' data-check='1'", h)
+        self.assertIn("data-id='A1' data-gone='' data-shipped='' data-check=''", h)
+
+    def test_shipped_order_is_marked(self):
+        _, _, h = self.check(lambda *a: {"order": {"fulfillment": {"fulfillmentStatus": "SHIPPED"}}})
+        self.assertIn("data-id='B2' data-gone='' data-shipped='1'", h)
 
     def test_failed_check_keeps_the_old_time(self):
         s, _, _ = self.check(RuntimeError("down"), {"checked": "old", "orders": {}})

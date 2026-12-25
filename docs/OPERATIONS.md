@@ -19,7 +19,11 @@ ship-by date on tickets). Save. Columns only appear in reports generated *after*
    - Click an order number or picture to open its ticket; **Go back to orders** returns to the same place on the worklist.
    - **Open in Seller Central** (blue button on every order and ticket): use it whenever something looks off.
    - **LOW QUALITY** means the photo is too small for the print size (under 150 dots per inch, or 100 for prints over 12 in wide).
+   - **Automatic Amazon check**: double-click `auto_check_setup.bat` once per computer. Windows then checks Amazon every 15 minutes while the PC
+     is on (and soon after it starts), with no window. Press F5 to see the result; the time of the last check is at the top of the worklist.
+     To stop it: Task Scheduler > `PhotoLab Desk - check Amazon` > Delete. Problems are written to `photolab.log`.
    - **Cancelled orders**: every import checks Amazon. To check again before printing, double-click `check_orders.bat` and refresh (F5).
+     Orders Amazon says are **shipped** count as finished by themselves (no ticks needed).
      Cancelled orders turn red; do not print them, tick **Set aside**. A customer who only *asked* to cancel is not detected.
    - Ticks are saved **in that browser on that PC only**. Always use the same one, and do not clear its site data.
      Ticking **Packed** does not tell Amazon anything.

@@ -602,7 +602,7 @@ button{cursor:pointer}button.on{background:#111;color:#fff}input[type=search]{fl
 .day{scroll-margin-top:170px}.day h2{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;font-size:22px;margin:26px 0 8px}
 .day h2 button{margin-left:auto;font-size:13px;font-weight:400}.day.late .when{color:#b00020}.prog{font-size:15px;font-weight:400;color:#444}
 .order{background:#fff;border:1px solid #bbb;border-left:8px solid #888;border-radius:8px;margin:0 0 12px;padding:10px 14px;break-inside:avoid}
-.order.part{border-left-color:#d48a00}.order.ready{border-left-color:#06c}.order.gone{border-left-color:#b00020}.order[data-gone='1'] .it{opacity:.45}.order[data-gone='1'] .it label{visibility:hidden}.order.done{border-left-color:#1a7f37;background:#eef8f0}
+.order.part{border-left-color:#d48a00}.order.ready{border-left-color:#06c}.order.gone{border-left-color:#b00020}.order[data-gone='1'] .it{opacity:.45}.order[data-gone='1'] .it label,.order[data-shipped='1'] label{visibility:hidden}.order[data-shipped='1'] .it{opacity:.45}.order.done{border-left-color:#1a7f37;background:#eef8f0}
 .when:empty{display:none}.head{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.who{font-size:17px;font-weight:700}.head .st{margin-left:auto;font-weight:700}
 .it{display:grid;grid-template-columns:170px 1fr auto auto;gap:14px;align-items:center;border-top:1px solid #ddd;padding:8px 0;margin-top:8px}
 .split{font-size:18px;font-weight:700;color:#0b5cad}.strip{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
@@ -626,8 +626,9 @@ let show='todo';
 const get=k=>{try{return localStorage.getItem('photolab:'+k)==='1'}catch(e){return false}};
 const set=(k,v)=>{try{v?localStorage.setItem('photolab:'+k,'1'):localStorage.removeItem('photolab:'+k)}catch(e){$('#nosave').hidden=false}};
 const items=o=>$$('.it',o), box=x=>$('input',x), packed=o=>$('.packed',o);
-const gone=o=>!!o.dataset.gone, packKey=o=>o.dataset.id+(gone(o)?':setaside':':packed');
-const printed=o=>gone(o)||items(o).every(i=>box(i).checked), done=o=>printed(o)&&packed(o).checked;
+const gone=o=>!!o.dataset.gone, shipped=o=>!!o.dataset.shipped, packKey=o=>o.dataset.id+(gone(o)?':setaside':':packed');
+// Amazon saying shipped is the final word, so no ticks are needed for those.
+const printed=o=>gone(o)||shipped(o)||items(o).every(i=>box(i).checked), done=o=>shipped(o)||printed(o)&&packed(o).checked;
 const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const plural=(n,w)=>n+' '+w+(n===1?'':'s');
 
@@ -644,14 +645,14 @@ function refresh(){
     const all=items(o), n=all.filter(i=>box(i).checked).length, p=packed(o);
     all.forEach(i=>{
       const on=box(i).checked; i.classList.toggle('ok',on);
-      if(!on&&!gone(o)){ if(i.dataset.total) left[i.dataset.printer]=(left[i.dataset.printer]||0)+ +i.dataset.total; else choose++; }
+      if(!on&&!gone(o)&&!shipped(o)){ if(i.dataset.total) left[i.dataset.printer]=(left[i.dataset.printer]||0)+ +i.dataset.total; else choose++; }
     });
     p.disabled=!printed(o);
     if(p.disabled&&p.checked){p.checked=false;set(packKey(o),false)}
     const s=done(o)?'done':gone(o)?'gone':n===all.length?'ready':n?'part':'new';
     o.className='order '+s;
-    $('.st',o).textContent={done:gone(o)?'Cancelled - set aside':'\\u2713 Finished',gone:'CANCELLED',ready:'Printed - ready to pack',part:n+' of '+all.length+' items printed',new:'To print'}[s];
-    $('.allp',o).hidden=gone(o)||all.length<2||n===all.length;
+    $('.st',o).textContent={done:shipped(o)?'\\u2713 Shipped on Amazon':gone(o)?'Cancelled - set aside':'\\u2713 Finished',gone:'CANCELLED',ready:'Printed - ready to pack',part:n+' of '+all.length+' items printed',new:'To print'}[s];
+    $('.allp',o).hidden=gone(o)||shipped(o)||all.length<2||n===all.length;
   });
   const links=[];
   days.forEach(d=>{
@@ -787,12 +788,12 @@ def build_index(out_file, order_files, title):
                     or product_info(it["title"], it["sku"])["note"].startswith("CHECK")
                     or low_quality(it, f.parent) for it in items)
         find = " ".join([oid, who] + ["%s %s %s" % (it["sku"], it["title"], job_line(it)["sz"].replace(" ", "")) for it in items]).lower()
-        card = ("<article class=order data-id='%s' data-gone='%s' data-check='%s' data-find='%s'><div class=head><span class=who>%s</span>"
+        card = ("<article class=order data-id='%s' data-gone='%s' data-shipped='%s' data-check='%s' data-find='%s'><div class=head><span class=who>%s</span>"
                 "<a href='%s/job-ticket.html'>%s</a>%s%s<span class=st></span>%s<button class=allp>Mark all items printed</button>"
                 "<label class=t><input type=checkbox class=packed> %s</label></div>%s%s</article>"
-                % (e(oid), "1" if gone else "", "1" if check else "", e(find), e(who), rel, e(oid),
+                % (e(oid), "1" if gone else "", "1" if status == "SHIPPED" else "", "1" if check else "", e(find), e(who), rel, e(oid),
                    "<span class='badge s'>%d items</span>" % len(items) if len(items) > 1 else "",
-                   "<span class='badge s'>Shipped on Amazon</span>" if status == "SHIPPED" else "", seller_central(oid),
+                   "", seller_central(oid),
                    "Set aside" if gone else "Packed", "<div class=cancel>CANCELLED ON AMAZON - DO NOT PRINT</div>" if gone else "",
                    "".join(index_item(oid, rel, it, f.parent) for it in items)))
         days.setdefault((key or "9999", sb or "No ship-by date"), []).append((o.get("createdTime", ""), card))
@@ -1116,7 +1117,11 @@ def main():
     if a.rebuild:
         return rebuild(cfg)
     if a.check:
-        return check_orders(cfg)
+        try:
+            return check_orders(cfg)
+        except Exception as ex:   # the scheduled check runs with no window, so the log is the only place to see this
+            log(f"ERROR during Amazon check: {ex}")
+            raise
     if a.inspect:
         return inspect(cfg, a.inspect)
     if a.report:
