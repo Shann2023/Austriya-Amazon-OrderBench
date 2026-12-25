@@ -49,13 +49,14 @@ printed; it will not come back. Shipped and cancelled orders are removed automat
 3. In Seller Central turn on the extra report columns listed in [docs/OPERATIONS.md](docs/OPERATIONS.md).
 4. Optional Amazon connection (shipped/cancelled/new-order checks): fill in `config.json` (created on first run; see
    `config.example.json`). **It holds credentials - never commit or share it.**
-5. Optional: double-click `auto_check_setup.bat` once to check Amazon every 15 minutes in the background.
+5. Double-click `auto_check_setup.bat` once: Amazon is then checked every 15 minutes in the background, and the worklist's
+   **Check Amazon now** button works.
 
 ## Daily use
 | Do | How |
 |---|---|
 | Import today's orders | Download an order report, then `python photolab_desk.py` (offers the newest report in Downloads - press Enter), or drag the report onto `import_report.bat` |
-| Check Amazon now | Double-click `check_orders.bat` (or `python photolab_desk.py --check`), then F5 |
+| Check Amazon now | Press **Check Amazon now** on the worklist (needs `auto_check_setup.bat` run once). The page reloads itself. Or double-click `check_orders.bat` |
 | After editing `products.csv` | Save and close Excel, then `python photolab_desk.py --rebuild` |
 | Something looks wrong | See [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md); details are in `photolab.log` |
 

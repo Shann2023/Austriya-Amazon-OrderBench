@@ -748,8 +748,28 @@ $('#q').addEventListener('input',filter);
 addEventListener('storage',()=>{load();refresh()});   // keep two open tabs in step
 addEventListener('focus',refresh);                    // "TODAY" moves on if the page stays open overnight
 try{localStorage.setItem('photolab:test','1');localStorage.removeItem('photolab:test')}catch(e){$('#nosave').hidden=false}
-// Coming back from a ticket keeps the filter; a fresh open or F5 starts at To do so no order stays hidden by mistake.
-if(performance.getEntriesByType('navigation')[0]?.type==='back_forward') try{
+// "Check Amazon now" asks Windows to run the check (the orderbench: link is set up by auto_check_setup.bat). A page opened
+// from a file cannot see when it ends, so it reloads until the page has been rebuilt (data-at); it also reloads now and then
+// to pick up the automatic checks.
+function reload(){
+  if(document.activeElement===$('#q'))return setTimeout(reload,60000);   // not while someone is typing a search
+  sessionStorage.setItem('reload','1');location.reload();
+}
+let wait=JSON.parse(sessionStorage.getItem('checking')||'null');   // [the page's build time when the button was pressed, when]
+if(wait&&(wait[0]!==$('#checked').dataset.at||Date.now()-wait[1]>120000)){
+  if(wait[0]===$('#checked').dataset.at)$('#checkmsg').textContent='The check did not answer. Try again, or run auto_check_setup.bat once on this computer.';
+  sessionStorage.removeItem('checking');wait=null;
+}
+if(wait){$('#check').disabled=true;$('#check').textContent='Checking Amazon...'}
+setTimeout(reload,wait?5000:300000);
+$('#check').onclick=()=>{
+  sessionStorage.setItem('checking',JSON.stringify([$('#checked').dataset.at,Date.now()]));
+  $('#check').disabled=true;$('#check').textContent='Checking Amazon...';
+  location.href='orderbench://check';setTimeout(reload,8000);
+};
+// Coming back from a ticket, or the page reloading itself, keeps the filter; a fresh open or F5 starts at To do so no order stays hidden by mistake.
+if(performance.getEntriesByType('navigation')[0]?.type==='back_forward'||sessionStorage.getItem('reload')) try{
+  sessionStorage.removeItem('reload');
   [show,$('#q').value,$('#printer').value]=JSON.parse(sessionStorage.getItem(location.pathname))}catch(e){}
 load();refresh();filter();
 """
@@ -862,8 +882,9 @@ def build_index(out_file, order_files, title):
         "%s<p id=none hidden>No orders here.</p></main><script>%s</script>"
         % (e(title), CSS, INDEX_CSS, e(title), buttons,
            "".join("<option>%s</option>" % e(p) for p in sorted(printers)), waiting_box(amazon.get("waiting")), "sub" if amazon.get("checked") else "warn",
-           "Amazon last checked: <b>%s</b>. To check again, double-click check_orders.bat, then refresh this page." % e(amazon["checked"])
-           if amazon.get("checked") else "Cancelled orders have not been checked. Look in Seller Central before printing.",
+           ("Amazon last checked: <b id=checked data-at=%d>%s</b>." % (time.time() * 1000, e(amazon["checked"])) if amazon.get("checked")
+            else "Cancelled orders have not been checked<b id=checked data-at=%d></b>. Look in Seller Central before printing." % (time.time() * 1000))
+           + " <button id=check>Check Amazon now</button> <span id=checkmsg></span>",
            "".join(body), INDEX_JS), encoding="utf-8")
 
 

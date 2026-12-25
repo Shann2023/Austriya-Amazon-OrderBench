@@ -308,6 +308,12 @@ class Index(unittest.TestCase):
             p.build_index(root / "index.html", sorted(root.glob("*/*/order.json")), "T")
             return (root / "index.html").read_text(encoding="utf-8")
 
+    def test_check_button_replaces_the_bat_file(self):
+        page = self.build(("A1", "2026-12-15T07:59:59Z", [item(1)]))
+        self.assertIn("<button id=check>Check Amazon now</button>", page)
+        self.assertIn("<b id=checked data-at=", page)
+        self.assertNotIn("check_orders.bat", page)
+
     def test_days_in_order_and_undated_last(self):
         h = self.build(("A1", "", [item(1)]), ("B2", "2026-12-16T20:00:00Z", [item(1)]), ("C3", "2026-12-15T20:00:00Z", [item(1)]))
         pos = [h.index("data-day='%s'" % d) for d in ("2026-12-15", "2026-12-16", "9999")]

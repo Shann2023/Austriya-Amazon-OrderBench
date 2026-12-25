@@ -26,11 +26,12 @@ ship-by date on tickets). Save. Columns only appear in reports generated *after*
      ready to print, and the file name in "To print" ends with `LOW QUALITY`. Under 100 dots per inch (60 over 12 in) the order goes to
      **Needs checking** and `CHECK FIRST` instead.
    - **Automatic Amazon check**: double-click `auto_check_setup.bat` once per computer. Windows then checks Amazon every 15 minutes while the PC
-     is on (and soon after it starts), with no window. Press F5 to see the result; the time of the last check is at the top of the worklist.
+     is on (and soon after it starts), with no window. The worklist reloads itself every 5 minutes; the time of the last check is at the top.
      To stop it: Task Scheduler > `Austriya Amazon OrderBench - check Amazon` > Delete. Problems are written to `photolab.log`.
    - **New orders not imported yet**: each Amazon check (every 15 minutes with the automatic check) lists them in a yellow box at the top.
      Download a new order report and import it to get their photos and details.
-   - **Cancelled orders**: every import checks Amazon. To check again before printing, double-click `check_orders.bat` and refresh (F5).
+   - **Cancelled orders**: every import checks Amazon. To check again before printing, press **Check Amazon now** on the worklist; the page reloads
+     itself when the check is done (and every 5 minutes anyway). The button needs `auto_check_setup.bat` run once on the computer.
      Orders Amazon says are **shipped** count as finished by themselves (no ticks needed).
      Cancelled orders turn red; do not print them, tick **Set aside**. A customer who only *asked* to cancel is not detected.
    - Ticks are saved **in that browser on that PC only**. Always use the same one, and do not clear its site data.
