@@ -175,6 +175,77 @@ class LowQuality(unittest.TestCase):
         self.assertEqual(p.low_quality(item(1, images=photos(1)), Path("nowhere")), {})
 
 
+class ToPrint(unittest.TestCase):
+    def setUp(self):
+        from PIL import Image
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        self.root = Path(t.name)
+        self.folder = self.root / "day" / "A1"
+        (self.folder / "item1").mkdir(parents=True)
+        for i in range(2):
+            Image.new("1", (2000, 2500)).save(self.folder / "item1" / ("%d.jpg" % i))
+
+    def files(self, n=1, qty=1, status="UNSHIPPED", details=()):
+        it = item(1, "8x10 Photo Print Matte", images=photos(n), qty=qty, details=list(details))
+        order = {"orderId": "A1", "buyer": {"buyerName": "Pat Lee"}, "fulfillment": {"shipByWindow": {"latestDateTime": "2026-12-22T07:59:59Z"}}}
+        (self.folder / "order.json").write_text(json.dumps({"order": order, "items": [it]}))
+        (self.root / "amazon_status.json").write_text(json.dumps({"checked": "", "orders": {"A1": status}}))
+        p.fill_to_print(self.root)
+        base = self.root / "To print"
+        return sorted(f.relative_to(base).as_posix() for f in base.rglob("*") if f.is_file())
+
+    def test_name_says_what_to_print(self):
+        self.assertEqual(self.files(qty=3), ["Noritsu/8x10 Matte - Pat Lee - A1/3 copies of 8x10 Matte - photo 1 of 1.jpg"])
+        self.assertTrue((self.folder / "item1" / "0.jpg").exists())
+
+    def test_several_photos(self):
+        self.assertEqual(self.files(n=2, qty=2), ["Noritsu/8x10 Matte - Pat Lee - A1/1 copy of 8x10 Matte - photo %d of 2.jpg" % i for i in (1, 2)])
+
+    def test_unsure_or_retouch_goes_to_check_first(self):
+        self.assertEqual(self.files(n=2, qty=3)[0], "CHECK FIRST/Noritsu/8x10 Matte - Pat Lee - A1/CHECK copies of 8x10 Matte - photo 1 of 2.jpg")
+        self.assertTrue(self.files(n=2, qty=2, details=menu(("Enhance or Restore Photo", "Restore my photo")))[0].startswith("CHECK FIRST/"))
+        self.assertFalse(self.files(n=2, qty=2, details=menu(("Enhance or Restore Photo", "No changes - print as is")))[0].startswith("CHECK"))
+
+    def test_orders_and_sizes_never_share_a_folder(self):
+        def folders(oid, *items):
+            return {r.rsplit("/", 1)[0] for r in p.print_files({"orderId": oid}, list(items), self.folder).values()}
+        a, b = item(1, "8x10 Photo Print Matte", images=photos(1)), item(2, "5x7 Photo Print Matte", images=[["item2/0.jpg", "Original upload"]])
+        self.assertFalse(folders("A1", a) & folders("B2", a))
+        self.assertEqual(len(folders("A1", a, b)), 2)
+
+    def test_items_of_one_size_share_a_folder_and_numbering(self):
+        a = item(1, "8x10 Photo Print Matte", images=photos(1))
+        b = item(2, "8x10 Photo Print Matte", images=[["item2/0.jpg", "Original upload"]])
+        self.assertEqual(sorted(p.print_files({"orderId": "A1"}, [a, b], self.folder).values()),
+                         ["Noritsu/8x10 Matte - customer - A1/1 copy of 8x10 Matte - photo %d of 2.jpg" % i for i in (1, 2)])
+
+    def test_one_doubtful_item_holds_the_whole_order(self):
+        a = item(1, "8x10 Photo Print Matte", images=photos(1))
+        b = item(2, "5x7 Photo Print Matte", images=[["item2/0.jpg", "Original upload"]], warning="problem")
+        self.assertTrue(all(r.startswith("CHECK FIRST/") for r in p.print_files({"orderId": "A1"}, [a, b], self.folder).values()))
+
+    def test_corrected_count_renames(self):
+        self.files(qty=1)
+        self.assertEqual(self.files(qty=2), ["Noritsu/8x10 Matte - Pat Lee - A1/2 copies of 8x10 Matte - photo 1 of 1.jpg"])
+
+    def test_printed_file_does_not_come_back(self):
+        (self.root / "To print" / self.files()[0]).unlink()
+        self.assertEqual(self.files(), [])
+        self.assertEqual(self.files(qty=2), [])
+
+    def test_cancelled_shipped_or_deleted_order_is_removed(self):
+        self.assertEqual(len(self.files()), 1)
+        self.assertEqual(self.files(status="CANCELLED"), [])
+        self.assertEqual(list((self.root / "To print").iterdir()), [])   # no empty job left behind
+
+    def test_deleted_order_takes_its_photos_along(self):
+        self.files()
+        p.shutil.rmtree(self.folder)
+        p.fill_to_print(self.root)
+        self.assertEqual([f for f in (self.root / "To print").rglob("*") if f.is_file()], [])
+
+
 class AmazonStatus(unittest.TestCase):
     def check(self, answer, before=None):
         with tempfile.TemporaryDirectory() as t:

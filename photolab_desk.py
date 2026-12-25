@@ -191,10 +191,14 @@ def extract(blob, dest):
     return images, details
 
 
+def buyer_name(order):
+    return (order.get("buyer") or {}).get("buyerName") or \
+           ((order.get("recipient") or {}).get("deliveryAddress") or {}).get("name") or "customer"
+
+
 def process_order(cfg, order, token, root, fallback=True):
     oid = order["orderId"]
-    buyer = (order.get("buyer") or {}).get("buyerName") or \
-            ((order.get("recipient") or {}).get("deliveryAddress") or {}).get("name") or "customer"
+    buyer = buyer_name(order)
     day = (order.get("createdTime") or "")[:10] or datetime.now().strftime("%Y-%m-%d")
     folder = root / day / f"{oid}_{safe(buyer)}"
     folder.mkdir(parents=True, exist_ok=True)
@@ -530,6 +534,14 @@ def low_quality_text(low):
         "photo is small" if len(low) == 1 else "%d photos are small" % len(low), min(low.values())) if low else ""
 
 
+def needs_check(it, folder):
+    """True if someone should look at this item before it is printed."""
+    return bool(it["warning"] or not it["images"] or job_line(it)["total"] is None or job_line(it)["split"].startswith("CHECK")
+            or product_info(it["title"], it["sku"])["note"].startswith("CHECK")
+            or low_quality(it, folder)
+            or any(re.search("enhance|restor", k, re.I) and not re.match(r"no\b", v, re.I) for k, v in options(it)))
+
+
 def crop_tip(it):
     """How far the operator can trust the preview for cropping."""
     prev, photos, _ = split_images(it)
@@ -784,9 +796,7 @@ def build_index(out_file, order_files, title):
         printers |= {job_line(it)["printer"] for it in items}
         status = amazon["orders"].get(oid, "")
         gone = status == "CANCELLED"
-        check = gone or any(it["warning"] or not it["images"] or job_line(it)["total"] is None or job_line(it)["split"].startswith("CHECK")
-                    or product_info(it["title"], it["sku"])["note"].startswith("CHECK")
-                    or low_quality(it, f.parent) for it in items)
+        check = gone or any(needs_check(it, f.parent) for it in items)
         find = " ".join([oid, who] + ["%s %s %s" % (it["sku"], it["title"], job_line(it)["sz"].replace(" ", "")) for it in items]).lower()
         card = ("<article class=order data-id='%s' data-gone='%s' data-shipped='%s' data-check='%s' data-find='%s'><div class=head><span class=who>%s</span>"
                 "<a href='%s/job-ticket.html'>%s</a>%s%s<span class=st></span>%s<button class=allp>Mark all items printed</button>"
@@ -822,6 +832,69 @@ def write_index(day_dir):
     build_index(day_dir.parent / "index.html", sorted(day_dir.parent.glob("*/*/order.json")), "Orders to print")
 
 
+def print_files(order, items, folder):
+    """{photo: path inside "To print"}, e.g. Noritsu/3.5x2.5 Glossy - Pat Lee - 113-.../2 copies of 3.5x2.5 Glossy - photo 2 of 4.jpg.
+    Each order has its own folder (one per size and finish), so it is its own job on the Noritsu and can be checked alone."""
+    jobs = [(it, job_line(it), split_images(it)[1]) for it in items]
+    check = any(needs_check(it, folder) or set(photos) - set(pi["copies"]) for it, pi, photos in jobs)   # never split an order between the two places
+    groups = {}   # photos are numbered across all items that share a folder
+    for it, pi, photos in jobs:
+        kind = "%s %s" % (pi["sz"].replace(" x ", "x").replace(" in", ""), finish_of(it) or "finish - see ticket")
+        groups.setdefault((pi["printer"], kind), []).extend((src, pi["copies"].get(src)) for src in photos)
+    clean = lambda x: re.sub(r'[<>:"/\\|?*]', "-", str(x)).strip(" .")
+    out = {}
+    for (printer, kind), photos in groups.items():
+        job = "%s - %s - %s" % (kind, buyer_name(order), order["orderId"])
+        for i, (src, n) in enumerate(photos, 1):
+            name = "%s of %s - photo %d of %d%s" % ("CHECK copies" if n is None else "1 copy" if n == 1 else "%d copies" % n,
+                                                    kind, i, len(photos), Path(src).suffix)
+            out[src] = "/".join(clean(x) for x in (["CHECK FIRST"] if check else []) + [printer, job, name])
+    return out
+
+
+def remove_empty(folder, base):
+    """Delete the folder, and those above it, if nothing is left inside."""
+    while folder != base and folder.exists() and not any(folder.iterdir()):
+        folder.rmdir()
+        folder = folder.parent
+
+
+def fill_to_print(root):
+    """Copy each photo once into "To print". A copy the operator deletes or moves after printing never comes back."""
+    base, placed_f = root / "To print", root / "to_print.json"
+    placed = json.loads(placed_f.read_text(encoding="utf-8")) if placed_f.exists() else {}
+    status, seen = load_status(root)["orders"], set()
+    for f in sorted(root.glob("*/*/order.json")):
+        d = json.loads(f.read_text(encoding="utf-8"))
+        oid = d["order"]["orderId"]
+        seen.add(oid)
+        mine = placed.setdefault(oid, {})
+        gone = status.get(oid) in ("SHIPPED", "CANCELLED")
+        for src, rel in print_files(d["order"], d["items"], f.parent).items():
+            old = mine.get(src)
+            try:
+                if gone:
+                    if old:
+                        (base / old).unlink(missing_ok=True)
+                        remove_empty((base / old).parent, base)
+                elif old is None and (f.parent / src).exists():
+                    (base / rel).parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(f.parent / src, base / rel)
+                    mine[src] = rel
+                elif old and old != rel and (base / old).exists():   # count, size or finish was corrected
+                    (base / rel).parent.mkdir(parents=True, exist_ok=True)
+                    (base / old).replace(base / rel)
+                    remove_empty((base / old).parent, base)
+                    mine[src] = rel
+            except OSError as ex:   # e.g. open in the printer software; tried again next time
+                log(f"Could not update the To print folder for {oid}: {ex}")
+    for oid in set(placed) - seen:   # the order folder was deleted, so its customer photos must go too
+        for rel in placed.pop(oid).values():
+            (base / rel).unlink(missing_ok=True)
+            remove_empty((base / rel).parent, base)
+    placed_f.write_text(json.dumps(placed, indent=1), encoding="utf-8")
+
+
 def rebuild(cfg):
     """Re-make every ticket and index from the saved order.json files (no downloading)."""
     root = Path(cfg["output_dir"])
@@ -833,6 +906,7 @@ def rebuild(cfg):
     for day in sorted(root.iterdir()):
         if day.is_dir() and any(day.glob("*/order.json")):
             write_index(day)
+    fill_to_print(root)
     log("Rebuilt all tickets and indexes.")
 
 
@@ -1035,7 +1109,7 @@ def run_report(cfg, target):
     state_f.write_text(json.dumps(state, indent=1))
     if api is not None:
         check_status(cfg, token, api)
-        rebuild(cfg)
+    rebuild(cfg)
     log(f"Report import complete: {new} order(s) from {len(files)} file(s).")
 
 
@@ -1089,6 +1163,7 @@ def run_once(cfg, demo=False, force=False):
             log(f"ERROR on order {oid}: {ex}")
     state_f.write_text(json.dumps(state, indent=1))
     purge(cfg, root)
+    fill_to_print(root)
     log(f"Check complete: {new} new order(s).")
     if FLAGS["restricted"]:
         log("WARNING: this mode cannot download photos or customer details - Amazon has not approved this app for restricted data. "

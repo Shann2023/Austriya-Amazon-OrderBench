@@ -27,6 +27,12 @@ ship-by date on tickets). Save. Columns only appear in reports generated *after*
      Cancelled orders turn red; do not print them, tick **Set aside**. A customer who only *asked* to cancel is not detected.
    - Ticks are saved **in that browser on that PC only**. Always use the same one, and do not clear its site data.
      Ticking **Packed** does not tell Amazon anything.
+   - **`To print` folder** (inside the Orders folder): under each printer, **one folder per order**, named size and finish, customer, order number,
+     e.g. `Noritsu\3.5x2.5 Glossy - Pat Lee - 113-...\2 copies of 3.5x2.5 Glossy - photo 2 of 4.jpg`. Folders sort by size, so the same paper is
+     together; check ship-by dates on the worklist. An order with two sizes or finishes gets a folder for each. Photos are **not cropped**: follow the preview.
+     **CHECK FIRST** holds the whole order if anything in it is under Needs checking (low quality, unsure count, retouching requested...).
+     Delete or move the order's folder once it is printed; it will not come back. Shipped and cancelled orders are removed at the next Amazon check.
+     Ticking Printed on the worklist does not touch these files.
 4. Open each ticket. Big line = **total prints**, size, printer badge. Below it: how the count was worked out, finish,
    number of photos uploaded. A yellow box is a special instruction from `products.csv`.
    The image in the orange frame is the preview; the others are the customer's photos. Click an image to open it full size.
