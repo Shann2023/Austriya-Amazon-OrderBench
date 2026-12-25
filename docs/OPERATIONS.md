@@ -23,7 +23,7 @@ ship-by date on tickets). Save. Columns only appear in reports generated *after*
      can be reprinted and resent after Seller Central stops showing the address. **Print Label** opens the order in Seller Central to buy and print the label.
    - **Open in Seller Central** (blue button on every order and ticket): use it whenever something looks off.
    - **LOW QUALITY** means the photo is too small for the print size (under 150 dots per inch, or 100 for prints over 12 in wide).
-   - **Automatic Amazon check**: double-click `auto_check_setup.bat` once per computer. Windows then checks Amazon every 15 minutes while the PC
+   - **Automatic Amazon check**: turned on by `setup.bat` (Setup in the app folder), once per computer. Windows then checks Amazon every 15 minutes while the PC
      is on (and soon after it starts), with no window. Press F5 to see the result; the time of the last check is at the top of the worklist.
      To stop it: Task Scheduler > `PhotoLab Desk - check Amazon` > Delete. Problems are written to `photolab.log`.
    - **New orders not imported yet**: each Amazon check (every 15 minutes with the automatic check) lists them in a yellow box at the top.

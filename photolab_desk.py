@@ -5,7 +5,7 @@ Run:  python photolab_desk.py            (keeps checking every few minutes)
       python photolab_desk.py --once     (check once and exit)
       python photolab_desk.py --demo     (no Amazon needed: builds a fake order to preview the output)
 """
-import argparse, csv, html, io, json, re, shutil, sys, time, zipfile
+import argparse, csv, html, io, json, os, re, shutil, subprocess, sys, time, webbrowser, zipfile
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
@@ -40,7 +40,7 @@ def log(msg):
 def load_config():
     cfg = dict(DEFAULTS)
     if CONFIG.exists():
-        cfg.update(json.loads(CONFIG.read_text(encoding="utf-8")))
+        cfg.update(json.loads(CONFIG.read_text(encoding="utf-8-sig")))
     else:
         CONFIG.write_text(json.dumps(DEFAULTS, indent=2), encoding="utf-8")
         log(f"Created {CONFIG} - fill in your SP-API credentials, then run again.")
@@ -1220,6 +1220,56 @@ def run_once(cfg, demo=False, force=False):
             "Download an order report in Seller Central and drag it onto import_report.bat instead.")
 
 
+TASK = "PhotoLab Desk - check Amazon"
+# Desktop icons and the 15-minute check. Values come in through environment variables, so paths with spaces or quotes are safe.
+SETUP_PS = r"""
+$sh = New-Object -ComObject WScript.Shell; $desk = [Environment]::GetFolderPath('Desktop')
+foreach ($x in @(@('PhotoLab Desk - drop report here', $env:PL_DROP), @('Orders to print', $env:PL_INDEX))) {
+  $l = $sh.CreateShortcut((Join-Path $desk ($x[0] + '.lnk'))); $l.TargetPath = $x[1]; $l.WorkingDirectory = $env:PL_DIR; $l.Save() }
+$a = New-ScheduledTaskAction -Execute $env:PL_RUN -Argument $env:PL_ARGS -WorkingDirectory $env:PL_DIR
+$t = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 15)
+$s = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 10)
+Register-ScheduledTask -TaskName $env:PL_TASK -Action $a -Trigger $t -Settings $s -Force | Out-Null
+"""
+
+
+def setup(cfg):
+    """One-time setup on a computer: where orders go, desktop icons, and the 15-minute Amazon check."""
+    print("PhotoLab Desk setup\n")
+    while True:
+        ans = input("Where should orders be saved? Use the folder shared with the printer computers, e.g. \\\\LAB-PC\\Orders\n"
+                    "Press Enter to use %s: " % cfg["output_dir"]).strip().strip('"')
+        root = Path(ans or cfg["output_dir"])
+        try:   # make sure this computer can really write there before saving it
+            root.mkdir(parents=True, exist_ok=True)
+            (root / ".photolab_test").write_text("ok")
+            (root / ".photolab_test").unlink()
+            break
+        except OSError as ex:
+            print("Cannot save orders there (%s). Check the path and that this computer may write to it.\n" % ex)
+    saved = json.loads(CONFIG.read_text(encoding="utf-8-sig")) if CONFIG.exists() else dict(DEFAULTS)
+    saved["output_dir"] = str(root)
+    CONFIG.write_text(json.dumps(saved, indent=2), encoding="utf-8")
+    if getattr(sys, "frozen", False):   # the app: conhost --headless runs it with no window popping up
+        run, args, drop = "conhost.exe", '--headless "%s" --check' % sys.executable, sys.executable
+    else:
+        run, args, drop = str(Path(sys.executable).with_name("pythonw.exe")), "photolab_desk.py --check", str(APP_DIR / "import_report.bat")
+    env = dict(os.environ, PL_DROP=drop, PL_INDEX=str(root / "index.html"), PL_DIR=str(APP_DIR), PL_RUN=run, PL_ARGS=args, PL_TASK=TASK)
+    subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", SETUP_PS], env=env, check=True)
+    log(f"Setup done: orders go to {root}; desktop icons added; Amazon is checked every 15 minutes.")
+    if not saved.get("refresh_token"):
+        print("\nAmazon keys are missing: put the owner's config.json in %s. Until then new, shipped and cancelled orders are not checked." % APP_DIR)
+
+
+def finish(cfg):
+    """After an import by hand: show the worklist, and keep the app's window open so the operator can read it."""
+    index = Path(cfg["output_dir"]) / "index.html"
+    if index.exists():
+        webbrowser.open(index.as_uri())
+    if getattr(sys, "frozen", False):
+        input("\nDone. Press Enter to close this window.")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--once", action="store_true")
@@ -1231,6 +1281,8 @@ def main():
     ap.add_argument("--report", metavar="FILE_OR_FOLDER", help="import a Seller Central order report")
     ap.add_argument("--probe", metavar="ORDER_ID", help="print the structure Amazon returns for one order")
     ap.add_argument("--inspect", metavar="ORDER_ID", help="show the layout of a saved order's choices with personal text hidden")
+    ap.add_argument("--setup", action="store_true", help="one-time setup: orders folder, desktop icons, 15-minute Amazon check")
+    ap.add_argument("dropped", nargs="?", help=argparse.SUPPRESS)   # a report dragged onto the app or its desktop icon
     a = ap.parse_args()
     cfg = load_config()
     if a.demo:
@@ -1249,12 +1301,16 @@ def main():
             raise
     if a.inspect:
         return inspect(cfg, a.inspect)
-    if a.report:
-        return run_report(cfg, a.report)
+    if a.setup:
+        return setup(cfg)
+    if a.report or a.dropped:
+        run_report(cfg, a.report or a.dropped)
+        return finish(cfg)
     if a.probe:
         return probe(cfg, a.probe)
     if not (a.once or a.poll or a.force):   # default: import a downloaded order report
-        return ask_for_report(cfg)
+        ask_for_report(cfg)
+        return finish(cfg)
     if not cfg["refresh_token"]:
         sys.exit("Fill in client_id, client_secret and refresh_token in config.json first.")
     while True:

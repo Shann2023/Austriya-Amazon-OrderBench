@@ -15,3 +15,7 @@ __pycache__/
 # Claude Code personal/local files
 .claude/settings.local.json
 CLAUDE.local.md
+# App build (build_app.bat)
+build/
+dist/
+*.spec

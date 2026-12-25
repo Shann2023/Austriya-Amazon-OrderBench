@@ -21,6 +21,8 @@ and supplies ship-by times.
 | `--rebuild` | Re-make all tickets/indexes from saved `order.json` (after editing `products.csv` or layout) |
 | `--check` | Refresh `amazon_status.json` (cancelled/shipped) for saved orders and rebuild; `check_orders.bat` runs it |
 | (every import, check and rebuild) | `fill_to_print` copies photos to `Orders/To print`; `to_print.json` remembers what was placed so printed files never return |
+| `--setup` | Asks for the orders folder (checks it can write there), saves it in `config.json`, adds desktop icons, registers the 15-minute `--check` task (`conhost --headless` for the app, `pythonw` otherwise) |
+| *(a file path)* | Same as `--report`, then opens the worklist; this is what dragging a report onto the app does |
 | `--inspect ORDER_ID` | Show how a saved order's choices are laid out, with personal text hidden (owner runs it) |
 | `--demo` | Fake order, no Amazon needed |
 | `--probe ORDER_ID` | Print the *structure* (no values) Amazon returns for an order; diagnoses missing API roles |

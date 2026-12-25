@@ -246,6 +246,30 @@ class ToPrint(unittest.TestCase):
         self.assertEqual([f for f in (self.root / "To print").rglob("*") if f.is_file()], [])
 
 
+class Setup(unittest.TestCase):
+    def test_asks_again_until_the_folder_can_be_written(self):
+        with tempfile.TemporaryDirectory() as t:
+            good = Path(t) / "Orders"
+            (Path(t) / "afile").write_text("x")   # a file, so a folder cannot be made inside it
+            answers = iter([str(Path(t) / "afile" / "Orders"), '"%s"' % good])
+            with mock.patch.object(p, "CONFIG", Path(t) / "config.json"), mock.patch("builtins.input", lambda *_: next(answers)), \
+                 mock.patch.object(p.subprocess, "run") as run, mock.patch.object(p, "log"), mock.patch("builtins.print"):
+                p.setup(dict(p.DEFAULTS))
+            self.assertEqual(json.loads((Path(t) / "config.json").read_text())["output_dir"], str(good))
+            env = run.call_args.kwargs["env"]
+            self.assertEqual((env["PL_INDEX"], env["PL_TASK"]), (str(good / "index.html"), p.TASK))
+            self.assertTrue(env["PL_ARGS"].endswith("--check"))
+
+
+class Config(unittest.TestCase):
+    def test_config_saved_by_notepad_with_a_bom_still_loads(self):
+        with tempfile.TemporaryDirectory() as t:
+            f = Path(t) / "config.json"
+            f.write_text('{"output_dir": "X"}', encoding="utf-8-sig")
+            with mock.patch.object(p, "CONFIG", f):
+                self.assertEqual(p.load_config()["output_dir"], "X")
+
+
 class AmazonStatus(unittest.TestCase):
     def check(self, answer, before=None):
         with tempfile.TemporaryDirectory() as t:

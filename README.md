@@ -38,7 +38,18 @@ to the same place on the worklist.
 Orders that need a look go under `CHECK FIRST`. Photos are not cropped - follow the preview. Delete or move a folder once
 printed; it will not come back. Shipped and cancelled orders are removed automatically.
 
-## Setup (Windows)
+## Install on a lab computer (no Python needed)
+1. On the owner's PC, double-click `build_app.bat`. It makes `dist\PhotoLab Desk.zip` (the program as a Windows app).
+2. Copy the zip to the lab computer (USB stick or Google Drive) and unzip it, e.g. to `C:\PhotoLab\PhotoLab Desk`.
+3. Copy the owner's `config.json` (Amazon keys) into that folder - separately, never by email or GitHub.
+4. Double-click **Setup** in that folder and type the shared orders folder (e.g. `\\LAB-PC\Orders`). It adds two desktop
+   icons and turns on the 15-minute Amazon check. Windows may say "Windows protected your PC" the first time: **More info > Run anyway**.
+
+Every morning: download the order report and **drag it onto the "PhotoLab Desk - drop report here" icon**. The worklist opens
+when the import is done; the **Orders to print** icon opens it any time. To update the app, rebuild and unzip the new folder
+over the old one (orders and ticks are kept).
+
+## Setup for development (Windows)
 1. Install Python 3.11+ (tick "Add to PATH"). Clone this repo, then in its folder:
    ```
    python -m venv .venv
@@ -49,7 +60,7 @@ printed; it will not come back. Shipped and cancelled orders are removed automat
 3. In Seller Central turn on the extra report columns listed in [docs/OPERATIONS.md](docs/OPERATIONS.md).
 4. Optional Amazon connection (shipped/cancelled/new-order checks): fill in `config.json` (created on first run; see
    `config.example.json`). **It holds credentials - never commit or share it.**
-5. Optional: double-click `auto_check_setup.bat` once to check Amazon every 15 minutes in the background.
+5. Double-click `setup.bat` once: it asks where orders go, adds the desktop icons and checks Amazon every 15 minutes.
 
 ## Daily use
 | Do | How |
@@ -65,7 +76,9 @@ printed; it will not come back. Shipped and cancelled orders are removed automat
 | `photolab_desk.py` | The whole program (one file) |
 | `products.csv` | Product sheet per SKU: size, prints per order (number or `choose`), finish, printer, note (`CHECK...` sends orders to Needs checking) |
 | `import_report.bat`, `run.bat` | Import a report (drag onto it / asks for one) |
-| `check_orders.bat`, `auto_check_setup.bat` | Check Amazon now / every 15 minutes |
+| `check_orders.bat` | Check Amazon now |
+| `setup.bat` | One-time setup per computer: orders folder, desktop icons, 15-minute Amazon check |
+| `build_app.bat` | Makes the Windows app zip for the lab (installs PyInstaller in `.venv` on first use) |
 | `config.example.json` | Settings template (`output_dir`, `retention_days`, Amazon keys) |
 | `tests/` | `python -m unittest discover tests` |
 | `docs/` | [Operations](docs/OPERATIONS.md), [developer notes](docs/DEVELOPER.md), [troubleshooting](docs/TROUBLESHOOTING.md), [roadmap](docs/ROADMAP.md), [handover](docs/HANDOVER.md) |
