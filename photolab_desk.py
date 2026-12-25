@@ -139,7 +139,7 @@ def find_urls(node):
 
 def download(url, token):
     if url.startswith("demo:"):
-        return demo_zip(int(url[5:]))
+        return demo_mini_zip() if url == "demo:mini" else demo_zip(int(url[5:]))
     r = requests.get(url, timeout=120)
     if r.status_code in (401, 403) and token:   # some links need the access token
         r = requests.get(url, timeout=120, headers={"x-amz-access-token": token})
@@ -233,6 +233,7 @@ def process_order(cfg, order, token, root, fallback=True):
                 rec["warning"] = f"Could not download the customization file: {ex}"
         items.append(rec)
     (folder / "order.json").write_text(json.dumps({"order": order, "items": items}, indent=2), encoding="utf-8")
+    make_sheets(items, folder)
     (folder / "job-ticket.html").write_text(ticket_html(order, items, folder, load_status(root)["orders"].get(order["orderId"], "")), encoding="utf-8")
     log(f"Saved {oid} -> {folder}")
     return folder, all(not i["warning"] for i in items)
@@ -398,16 +399,24 @@ def chosen_count(it, pack):
 
 def photo_boxes(it):
     """[(photo, (x, y, width, height) or None)] - where the listing places each uploaded photo on the preview."""
-    d, files, out = dict(it["details"]), {p.split("/")[-1].lower(): p for p in originals(it)}, []
-    for k, v in d.items():
-        if k.endswith(" > image > imageName") and str(v).lower() in files:
-            base = k[:-len(" > image > imageName")].rpartition(" > ")[0]
-            try:
-                box = tuple(float(d[base + x]) for x in (" > position > x", " > position > y", " > dimension > width", " > dimension > height"))
-            except (KeyError, ValueError):
-                box = None
-            out.append((files[str(v).lower()], box))
-    return out
+    return [(p, nums(d, base, *BOX_KEYS)) for p, base, d in photo_areas(it)]
+
+
+BOX_KEYS = (" > position > x", " > position > y", " > dimension > width", " > dimension > height")
+
+
+def photo_areas(it):
+    """[(photo, where its box starts in Amazon's data, that data)] - one per box the customer filled."""
+    d, files = dict(it["details"]), {p.split("/")[-1].lower(): p for p in originals(it)}
+    return [(files[str(v).lower()], k[:-len(" > image > imageName")].rpartition(" > ")[0], d) for k, v in d.items()
+            if k.endswith(" > image > imageName") and str(v).lower() in files]
+
+
+def nums(d, base, *keys):
+    try:
+        return tuple(float(d[base + k]) for k in keys)
+    except (KeyError, ValueError):
+        return None
 
 
 def stacked(it):
@@ -536,7 +545,124 @@ def needs_check(it, folder):
     return bool(it["warning"] or not it["images"] or job_line(it)["total"] is None or job_line(it)["split"].startswith("CHECK")
             or product_info(it["title"], it["sku"])["note"].startswith("CHECK")
             or low_quality(it, folder, hold=True)
+            or any(crop is None for _, crop in mini_cells(it, folder))
             or any(re.search("enhance|restor", k, re.I) and not re.match(r"no\b", v, re.I) for k, v in options(it)))
+
+
+SHEET_DPI = 300   # a 4x6 sheet is 1200x1800 dots and holds four 2x3 prints edge to edge
+
+
+def is_mini(it):
+    """Plain 2x3 mini prints: smaller than the Noritsu can print, so four go on one 4x6 and are cut by hand."""
+    info = product_info(it["title"], it["sku"])
+    return bool(info["size"]) and sorted(info["size"]) == [2, 3] and info["printer"] == "Noritsu" and "mini" in it["title"].split(" | ")[0].lower()
+
+
+def buyer_crop(d, base, px):
+    """How the customer framed the photo in Amazon's template: (photo's corner seen from the box's corner x, y, box width, height,
+    zoom x, y, turn in degrees, photo width, height). None if the numbers are missing, do not fit the file, or look extreme."""
+    v = nums(d, base, *BOX_KEYS, " > buyerPlacement > position > x", " > buyerPlacement > position > y", " > buyerPlacement > dimension > width",
+             " > buyerPlacement > dimension > height", " > buyerPlacement > scale > scaleX", " > buyerPlacement > scale > scaleY")
+    turn = (nums(d, base, " > buyerPlacement > angleOfRotation") or (0,))[0]
+    if not v or not px or min(v[2:4]) <= 0 or min(v[8:]) <= 0 or tuple(sorted(v[6:8])) != tuple(px):
+        return None
+    x, y, w, h, bx, by, pw, ph, sx, sy = v
+    # shortcut: small turns (a finger slip on a phone) are rebuilt and match Amazon's preview; a big turn or zoom was never
+    # seen matching, so it is centred and checked. Upgrade when a real order shows how Amazon places those.
+    if abs(turn) > 5 or pw * sx > 20 * w or ph * sy > 20 * h:
+        return None
+    return (bx - x, by - y, w, h, sx, sy, turn, int(pw), int(ph))
+
+
+def mini_cells(it, folder):
+    """[(photo, crop or None)], one per 2x3 print to make. Empty if this is not a mini print or its count is not known."""
+    copies = job_line(it)["copies"]
+    if not is_mini(it) or not copies:
+        return []
+    areas = photo_areas(it)
+    if {p for p, _, _ in areas} != set(copies):   # Amazon's boxes do not match the photos: one centred print per copy
+        return [(p, None) for p, n in copies.items() for _ in range(n)]
+    per = sum(copies.values()) // len(areas)
+    return [(p, buyer_crop(d, base, pixels(folder / p))) for p, base, d in areas for _ in range(per)]
+
+
+def mini_cell(path, crop):
+    """One 2x3 print as a picture, upright (600x900 dots); a sideways photo is turned to fit."""
+    import math
+    from PIL import Image, ImageOps
+    w, h = SHEET_DPI * 2, SHEET_DPI * 3
+    raw = Image.open(path)
+    upright = ImageOps.exif_transpose(raw)   # the way a viewer shows it
+    im = next((i for i in (raw, upright) if crop and i.size == crop[7:]), None)
+    if im is None:   # no usable crop: keep the middle of the photo
+        wide = upright.width > upright.height
+        cell = ImageOps.fit(upright.convert("RGB"), (h, w) if wide else (w, h), Image.LANCZOS)
+    else:
+        ox, oy, bw, bh, sx, sy, turn = crop[:7]
+        wide = bw > bh
+        tw, th = (h, w) if wide else (w, h)
+        if bw * th > bh * tw:   # Amazon's box is rarely exactly 2:3: trim evenly to fit
+            n = bh * tw / th
+            ox, bw = ox - (bw - n) / 2, n
+        else:
+            n = bw * th / tw
+            oy, bh = oy - (bh - n) / 2, n
+        k = tw / bw   # dots per template unit
+        im = im.convert("RGB").resize((max(1, round(im.width * sx * k)), max(1, round(im.height * sy * k))), Image.LANCZOS)
+        # Amazon turns the photo clockwise around its top-left corner; white shows where the customer left the box uncovered
+        co, si, ox, oy = math.cos(math.radians(turn)), math.sin(math.radians(turn)), ox * k, oy * k
+        cell = im.transform((tw, th), Image.AFFINE, (co, si, -ox * co - oy * si, -si, co, ox * si - oy * co), Image.BICUBIC, fillcolor="white")
+    return cell.rotate(90, expand=True) if wide else cell
+
+
+def mini_sheets(items, folder):
+    """{file inside the order folder: (finish, [up to 4 (photo, crop)])} - the 4x6 sheets for an order's 2x3 mini prints.
+    Prints of one finish share sheets, so no sheet has gaps except the last."""
+    groups = {}
+    for it in items:
+        cells = mini_cells(it, folder)
+        if cells:
+            groups.setdefault(finish_of(it) or "finish - see ticket", []).extend(cells)
+    return {"sheets/4x6 %s - sheet %d of %d.jpg" % (fin, i // 4 + 1, -(-len(c) // 4)): (fin, c[i:i + 4])
+            for fin, c in groups.items() for i in range(0, len(c), 4)}
+
+
+def make_sheets(items, folder):
+    """Build the sheets that are not there yet. Borderless printing enlarges from the middle, so the cuts stay on the centre lines."""
+    from PIL import Image
+    for src, (_, cells) in mini_sheets(items, folder).items():
+        if (folder / src).exists():
+            continue
+        sheet = Image.new("RGB", (SHEET_DPI * 4, SHEET_DPI * 6), "white")
+        try:
+            for i, (p, crop) in enumerate(cells):
+                sheet.paste(mini_cell(folder / p, crop), (i % 2 * SHEET_DPI * 2, i // 2 * SHEET_DPI * 3))
+            (folder / src).parent.mkdir(exist_ok=True)
+            sheet.save(folder / src, quality=95, subsampling=0, dpi=(SHEET_DPI, SHEET_DPI))
+        except Exception as ex:   # a photo that cannot be opened: no sheet, so nothing wrong is printed
+            log(f"Could not build {src} in {folder.name}: {ex}")
+
+
+def bars_tip(folder):
+    """Names the prints on the order's built sheets that have a solid black or blank band along an edge (e.g. a phone screenshot).
+    Only a hint: the sheet shows what the customer framed, and the operator may fix it by hand."""
+    from PIL import Image
+    found = []
+    for path in sorted((folder / "sheets").glob("*.jpg")):
+        try:
+            with Image.open(path) as im:
+                im = im.convert("L")
+        except OSError:
+            continue
+        w, h, t = im.width // 2, im.height // 2, im.height // 50
+        for i in range(4):
+            cell = im.crop((i % 2 * w, i // 2 * h, i % 2 * w + w, i // 2 * h + h))
+            if cell.getextrema()[0] >= 250:   # an empty place on the last sheet
+                continue
+            edges = [cell.crop(b).getextrema() for b in ((0, 0, w, t), (0, h - t, w, h), (0, 0, t, h), (w - t, 0, w, h))]
+            if any(hi < 40 or lo >= 250 for lo, hi in edges):
+                found.append("%s, print %d" % (path.stem.split(" - ")[-1], i + 1))
+    return "Black or blank bars at the edge of %s. That is how the customer framed it - fix it by hand if you want." % "; ".join(found) if found else ""
 
 
 def crop_tip(it):
@@ -615,6 +741,13 @@ def ticket_html(order, items, folder, status=""):
             out.append("<details><summary>All customization data (%d fields)</summary><table>%s</table></details>" % (
                 len(rest), "".join("<tr><td>%s</td><td>%s</td></tr>" % (e(k), e(v)) for k, v in rest)))
         out.append("</div>")
+    sheets = mini_sheets(items, folder)
+    if sheets:
+        out.append("<div class=item><div class=sub><b>4x6 sheets to print - cut each into four 2x3 prints</b></div>%s%s<div class='imgs many'>%s</div></div>" % (
+            "<div class=warn><b>Amazon did not give a usable crop for some photos, so the middle of the photo was used. Compare with the preview.</b></div>"
+            if any(crop is None for _, cells in sheets.values() for _, crop in cells) else "<div class=note>Cropped the way the customer set it. Compare with the preview.</div>",
+            "<div class=note>%s</div>" % e(bars_tip(folder)) if bars_tip(folder) else "",
+            "".join("<figure><a href='%s'><img src='%s'></a><figcaption>%s</figcaption></figure>" % (e(s), e(s), e(Path(s).stem)) for s in sheets if (folder / s).exists())))
     out.append("</div>%s</div>" % ship_panel(order, status, ticket=True))
     return "".join(out)
 
@@ -795,6 +928,8 @@ def index_item(oid, rel, it, folder):
     tips = "".join("<div><span class=tip>%s</span></div>" % e(x) for x in [info["note"]] if x)
     if crop_tip(it):
         tips = "<div><span class=tip>%s</span></div>" % e(crop_tip(it)) + tips
+    if is_mini(it) and bars_tip(folder):
+        tips += "<div><span class=tip>%s</span></div>" % e(bars_tip(folder))
     if low:
         tips = "<div class=chk>%s</div>" % e(low_quality_text(low)) + tips
     if it["warning"] or not it["images"]:
@@ -879,6 +1014,8 @@ def print_files(order, items, folder):
     check = any(needs_check(it, folder) or set(photos) - set(pi["copies"]) for it, pi, photos in jobs)   # never split an order between the two places
     groups, low = {}, {}   # photos are numbered across all items that share a folder
     for it, pi, photos in jobs:
+        if mini_cells(it, folder):   # printed as 4x6 sheets instead, below
+            continue
         kind = "%s %s" % (pi["sz"].replace(" x ", "x").replace(" in", ""), finish_of(it) or "finish - see ticket")
         groups.setdefault((pi["printer"], kind), []).extend((src, pi["copies"].get(src)) for src in photos)
         low.update(low_quality(it, folder))
@@ -891,6 +1028,9 @@ def print_files(order, items, folder):
             name = "%s of %s - photo %d of %d%s%s" % ("CHECK copies" if n is None else "1 copy" if n == 1 else "%d copies" % n,
                                                     kind, i, len(photos), " - LOW QUALITY" if src in low else "", Path(src).suffix)
             out[src] = "/".join(clean(x) for x in (["CHECK FIRST"] if check else []) + [printer, job, name])
+    for src, (fin, _) in mini_sheets(items, folder).items():
+        out[src] = "/".join(clean(x) for x in (["CHECK FIRST"] if check else []) + [
+            "Noritsu", "2x3 %s - %s - %s" % (fin, buyer_name(order), order["orderId"]), "1 copy of %s - cut into 2x3.jpg" % Path(src).stem])
     return out
 
 
@@ -912,6 +1052,8 @@ def fill_to_print(root):
         seen.add(oid)
         mine = placed.setdefault(oid, {})
         gone = status.get(oid) in ("SHIPPED", "CANCELLED")
+        if not gone:
+            make_sheets(d["items"], f.parent)
         for src, rel in print_files(d["order"], d["items"], f.parent).items():
             old = mine.get(src)
             try:
@@ -941,6 +1083,7 @@ def rebuild(cfg):
     """Re-make every ticket and index from the saved order.json files (no downloading)."""
     root = Path(cfg["output_dir"])
     status = load_status(root)["orders"]
+    fill_to_print(root)   # first: it builds the 2x3 sheets that the tickets show
     for f in sorted(root.glob("*/*/order.json")):
         d = json.loads(f.read_text(encoding="utf-8"))
         (f.parent / "job-ticket.html").write_text(
@@ -948,7 +1091,6 @@ def rebuild(cfg):
     for day in sorted(root.iterdir()):
         if day.is_dir() and any(day.glob("*/order.json")):
             write_index(day)
-    fill_to_print(root)
     log("Rebuilt all tickets and indexes.")
 
 
@@ -1005,6 +1147,39 @@ def demo_zip(photos=1):   # 900x600 photos: fine for small prints, low quality f
     return buf.getvalue()
 
 
+def demo_mini_zip():
+    """Six drawn photos for the 2x3 sheets. A red frame marks what the customer framed: a correct sheet shows none of it."""
+    from PIL import Image, ImageDraw, ImageFont
+    x, y, w, h = 100, 25, 220, 330   # the listing's box on Amazon's 400x400 template
+    shots = [((1200, 1800), (0, 0, 1200, 1800), 0), ((1800, 1200), (700, 0, 1500, 1200), 0), ((2400, 3600), (1200, 300, 2400, 2100), 0),
+             ((1200, 1800), (100, 150, 1100, 1650), 0.6), ((3000, 2000), (200, 100, 1400, 1900), 0), ((1500, 2250), (150, 225, 1350, 2025), 0)]
+    buf, areas = io.BytesIO(), []
+    with zipfile.ZipFile(buf, "w") as z:
+        def add(name, im):
+            b = io.BytesIO()
+            im.save(b, "PNG" if name.endswith("png") else "JPEG", quality=92)
+            z.writestr(name, b.getvalue())
+        add("a0.png", Image.new("RGB", (400, 400), (200, 220, 240)))
+        for i, (size, (l, t, r, b), turn) in enumerate(shots, 1):
+            im = Image.new("RGB", size, (70, 70, 70))
+            d = ImageDraw.Draw(im)
+            for k in range(0, sum(size), 120):   # stripes: the part the customer cropped away
+                d.line((k, 0, 0, k), fill=(110, 110, 110), width=30)
+            if not turn:
+                d.rectangle((l - 40, t - 40, r + 40, b + 40), fill=(230, 0, 0))
+            d.rectangle((l, t, r, b), fill=(40 * i, 170, 250 - 35 * i))
+            d.ellipse(((l + r) / 2 - (r - l) / 3, (t + b) / 2 - (r - l) / 3, (l + r) / 2 + (r - l) / 3, (t + b) / 2 + (r - l) / 3), fill="white")
+            d.text(((l + r) / 2, (t + b) / 2), str(i), fill="black", anchor="mm", font=ImageFont.load_default((r - l) / 3))
+            add("a%d.jpg" % i, im)
+            s = w / (r - l)
+            areas.append({"name": "Image %d" % i, "children": [{"image": {"imageName": "a%d.jpg" % i}}], "position": {"x": x, "y": y},
+                          "dimension": {"width": w, "height": h},
+                          "buyerPlacement": {"position": {"x": x - l * s, "y": y - t * s}, "dimension": {"width": size[0], "height": size[1]},
+                                             "scale": {"scaleX": s, "scaleY": s}, "angleOfRotation": turn}})
+        z.writestr("customization.json", json.dumps({"customizationData": {"children": [{"children": [{"children": areas}], "snapshot": {"imageName": "a0.png"}}]}}))
+    return buf.getvalue()
+
+
 def demo_orders():
     def order(n, name, days, *items):
         due = (datetime.now() + timedelta(days=days)).strftime("%Y-%m-%dT20:00:00Z")
@@ -1014,12 +1189,13 @@ def demo_orders():
                 "fulfillment": {"shipByWindow": {"latestDateTime": due}},
                 "shipping": {"level": "Expedited" if n == 2 else "Standard", "deliverBy": due, "instructions": "Leave at back door" if n == 2 else ""},
                 "orderItems": [dict({"orderItemId": str(i), "quantityOrdered": q, "product": {"title": t, "sellerSku": "DEMO-%d-%d" % (n, i)}},
-                                    **({"customizationUrl": "demo:%d" % photo} if photo else {})) for i, (t, q, photo) in enumerate(items, 1)]}
+                                    **({"customizationUrl": "demo:%s" % (photo if photo == "mini" else int(photo))} if photo else {})) for i, (t, q, photo) in enumerate(items, 1)]}
     return [order(1, "Jane Sample", -1, ("Custom 8x10 Photo Print - Matte or Glossy Finish", 3, True)),
             order(2, "Sam Example", 0, ("Custom 8x20 Panoramic Photo Prints - Set of 2", 1, True), ("Austriya 16x20 Custom Photo Print", 1, True)),
             order(3, "Alex Test", 0, ("Custom 4x4 Photo Prints - Set of 20, Glossy Finish", 1, False)),
             order(4, "Pat Demo", 1, ("Custom Photo Magnets - 3.5L x 5W, Set of 4", 2, True)),
-            order(5, "Chris Trial", 4, ("Custom 3.5x2.5 Wallet Photo Prints 8 Prints | choose 16, 24, 40, or 60", 1, 4))]
+            order(5, "Chris Trial", 4, ("Custom 3.5x2.5 Wallet Photo Prints 8 Prints | choose 16, 24, 40, or 60", 1, 4)),
+            order(6, "Morgan Mini", 2, ("Austriya 2x3 Mini Photo Prints - 6 Photos, 2 Copies Each - 12 Prints, Glossy", 1, "mini"))]
 
 
 # ---------- Seller Central order report (no restricted API roles needed) ----------

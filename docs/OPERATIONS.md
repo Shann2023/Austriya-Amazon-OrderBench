@@ -39,6 +39,12 @@ ship-by date on tickets). Save. Columns only appear in reports generated *after*
      e.g. `Noritsu\3.5x2.5 Glossy - Pat Lee - 113-...\2 copies of 3.5x2.5 Glossy - photo 2 of 4.jpg`. Folders sort by size, so the same paper is
      together; check ship-by dates on the worklist. An order with two sizes or finishes gets a folder for each. Photos are **not cropped**: follow the preview.
      **CHECK FIRST** holds the whole order if anything in it is under Needs checking (very low quality, unsure count, retouching requested...).
+     **2x3 mini prints** (trial, branch `mini-sheets`): the Noritsu cannot print this small, so the folder holds ready 4x6 sheets instead of
+     photos, e.g. `1 copy of 4x6 Glossy - sheet 1 of 3 - cut into 2x3.jpg`. Each sheet has four prints edge to edge, cropped the way the
+     customer set it on Amazon: print borderless, cut once down the middle and once across. The ticket shows the sheets; compare with the
+     preview. If Amazon gave no usable crop, the middle of the photo is used and the order goes to CHECK FIRST. A note on the worklist and
+     ticket names prints with black or blank bars at the edge (e.g. a phone screenshot): they print as the customer framed them unless
+     you fix the photo by hand.
      Delete or move the order's folder once it is printed; it will not come back. Shipped and cancelled orders are removed at the next Amazon check.
      Ticking Printed on the worklist does not touch these files.
 4. Open each ticket. Big line = **total prints**, size, printer badge. Below it: how the count was worked out, finish,
