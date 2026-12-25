@@ -1,7 +1,7 @@
 {
   "version": "0.2.0",
   "configurations": [
-    {"name": "PhotoLab: demo", "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/photolab_desk.py", "args": ["--demo"], "console": "integratedTerminal"},
-    {"name": "PhotoLab: rebuild", "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/photolab_desk.py", "args": ["--rebuild"], "console": "integratedTerminal"}
+    {"name": "OrderBench: demo", "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/photolab_desk.py", "args": ["--demo"], "console": "integratedTerminal"},
+    {"name": "OrderBench: rebuild", "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/photolab_desk.py", "args": ["--rebuild"], "console": "integratedTerminal"}
   ]
 }

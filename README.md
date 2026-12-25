@@ -1,4 +1,4 @@
-# PhotoLab Desk
+# Austriya Amazon OrderBench
 
 Order-prep tool for **Austriya Photo** (New Jersey, USA), which sells custom photo prints and magnets on Amazon.com through
 **Amazon Custom**. It replaces opening each order by hand, downloading the customer's photos and working out what to print.

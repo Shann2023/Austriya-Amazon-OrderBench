@@ -1,4 +1,4 @@
-# PhotoLab Desk - guide for Claude Code
+# Austriya Amazon OrderBench - guide for Claude Code
 
 Internal tool for **Austriya Photo** (New Jersey, USA; sells custom photo prints and magnets on Amazon.com via Amazon Custom).
 It turns a downloaded Amazon order report into one folder per order (customer photos + print-operator job ticket) and a

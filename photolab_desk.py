@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PhotoLab Desk v0.1 - downloads Amazon Custom orders (US) and organizes them for the print operator.
+"""Austriya Amazon OrderBench v0.1 - downloads Amazon Custom orders (US) and organizes them for the print operator.
 
 Run:  python photolab_desk.py            (keeps checking every few minutes)
       python photolab_desk.py --once     (check once and exit)
@@ -63,7 +63,7 @@ def lwa_token(cfg):
 def api_get(path, token, params=None):
     for attempt in range(5):
         r = requests.get(API + path, params=params, timeout=60, headers={
-            "x-amz-access-token": token, "user-agent": "PhotoLabDesk/0.1 (Language=Python)"})
+            "x-amz-access-token": token, "user-agent": "AustriyaOrderBench/0.1 (Language=Python)"})
         if r.status_code in (429, 500, 502, 503):
             time.sleep(2 ** attempt)
             continue

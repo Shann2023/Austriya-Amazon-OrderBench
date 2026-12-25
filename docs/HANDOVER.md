@@ -24,7 +24,7 @@ asks for a report instead of polling Amazon by accident.
 
 ## Lab setup today (from the owner)
 One lab PC downloads each order by hand from Seller Central into a folder shared on the local network. The operator opens those
-files on the Noritsu PC (Windows 11, Chrome) and prints them. Plan: install PhotoLab Desk on the lab PC that downloads orders, save
+files on the Noritsu PC (Windows 11, Chrome) and prints them. Plan: install Austriya Amazon OrderBench on the lab PC that downloads orders, save
 orders to the shared folder, and have **one operator** use the worklist. Share only the Orders folder: the program folder holds `config.json`.
 
 ## Decisions and why
