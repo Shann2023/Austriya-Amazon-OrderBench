@@ -928,8 +928,6 @@ def index_item(oid, rel, it, folder):
     tips = "".join("<div><span class=tip>%s</span></div>" % e(x) for x in [info["note"]] if x)
     if crop_tip(it):
         tips = "<div><span class=tip>%s</span></div>" % e(crop_tip(it)) + tips
-    if is_mini(it) and bars_tip(folder):
-        tips += "<div><span class=tip>%s</span></div>" % e(bars_tip(folder))
     if low:
         tips = "<div class=chk>%s</div>" % e(low_quality_text(low)) + tips
     if it["warning"] or not it["images"]:

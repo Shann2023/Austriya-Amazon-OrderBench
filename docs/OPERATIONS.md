@@ -42,7 +42,7 @@ ship-by date on tickets). Save. Columns only appear in reports generated *after*
      **2x3 mini prints** (trial, branch `mini-sheets`): the Noritsu cannot print this small, so the folder holds ready 4x6 sheets instead of
      photos, e.g. `1 copy of 4x6 Glossy - sheet 1 of 3 - cut into 2x3.jpg`. Each sheet has four prints edge to edge, cropped the way the
      customer set it on Amazon: print borderless, cut once down the middle and once across. The ticket shows the sheets; compare with the
-     preview. If Amazon gave no usable crop, the middle of the photo is used and the order goes to CHECK FIRST. A note on the worklist and
+     preview. If Amazon gave no usable crop, the middle of the photo is used and the order goes to CHECK FIRST. A note on the
      ticket names prints with black or blank bars at the edge (e.g. a phone screenshot): they print as the customer framed them unless
      you fix the photo by hand.
      Delete or move the order's folder once it is printed; it will not come back. Shipped and cancelled orders are removed at the next Amazon check.
