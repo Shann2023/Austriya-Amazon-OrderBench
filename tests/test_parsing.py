@@ -334,6 +334,27 @@ class Index(unittest.TestCase):
         self.assertNotIn("amount", t.split("<details>")[0])   # raw Amazon fields stay in the fold
         self.assertIn("<div class=blk>DO NOT PRINT YET: No photo was found for this item.</div>", t)
 
+    def test_open_folder_link_only_opens_order_folders(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            order = Path(tmp) / "2026-12-15" / "A1_Some Buyer"
+            order.mkdir(parents=True)
+            (order / "order.json").write_text("{}")
+            self.assertIn("href='orderbench://open/2026-12-15/A1_Some%20Buyer'", p.ticket_html({"orderId": "A1"}, [], order))
+            with mock.patch("os.startfile", create=True) as start, mock.patch.object(p, "log"):
+                p.open_link({"output_dir": tmp}, "orderbench://open/2026-12-15/A1_Some%20Buyer/")
+                start.assert_called_once_with(order.resolve())
+                for bad in ("orderbench://open/2026-12-15", "orderbench://open/../../Windows", "orderbench://open/C:/Windows", "orderbench://run/calc"):
+                    p.open_link({"output_dir": tmp}, bad)
+                start.assert_called_once()
+            job = Path(tmp) / "To print" / "Noritsu" / "8x10 Matte - Some Buyer - A1"
+            job.mkdir(parents=True)
+            (job / "1.jpg").write_text("x")
+            (order / "order.json").write_text('{"order": {"orderId": "A1"}}')
+            (Path(tmp) / "to_print.json").write_text(json.dumps({"A1": {"item1/1.jpg": "Noritsu/8x10 Matte - Some Buyer - A1/1.jpg", "item1/2.jpg": "Noritsu/gone/2.jpg"}}))
+            with mock.patch("os.startfile", create=True) as start:
+                p.open_link({"output_dir": tmp}, "orderbench://open/2026-12-15/A1_Some%20Buyer")
+                start.assert_called_once_with(job.resolve())   # the To print folder that still has files
+
     def test_check_button_replaces_the_bat_file(self):
         page = self.build(("A1", "2026-12-15T07:59:59Z", [item(1)]))
         self.assertIn("<button id=check>Check Amazon now</button>", page)

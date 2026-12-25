@@ -36,7 +36,7 @@ ship-by date on tickets). Save. Columns only appear in reports generated *after*
    - **New orders not imported yet**: each Amazon check (every 15 minutes with the automatic check) lists them in a yellow box at the top.
      Download a new order report and import it to get their photos and details.
    - **Cancelled orders**: every import checks Amazon. To check again before printing, press **Check Amazon now** on the worklist; the page reloads
-     itself when the check is done (and every 5 minutes anyway). The button needs `auto_check_setup.bat` run once on the computer.
+     itself when the check is done (and every 5 minutes anyway). The button needs `auto_check_setup.bat` run once on the computer. So does **Open folder** on a job ticket, which opens the order's folder in To print - or its original photos once that folder has been cleared (run the file again on computers set up before this button existed).
      Orders Amazon says are **shipped** count as finished by themselves (no ticks needed).
      Cancelled orders turn red; do not print them, tick **Set aside**. A customer who only *asked* to cancel is not detected.
    - Ticks are saved **in that browser on that PC only**. Always use the same one, and do not clear its site data.

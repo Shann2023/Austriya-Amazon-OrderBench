@@ -54,7 +54,7 @@ printed; it will not come back. Shipped and cancelled orders are removed automat
 4. Optional Amazon connection (shipped/cancelled/new-order checks): fill in `config.json` (created on first run; see
    `config.example.json`). **It holds credentials - never commit or share it.**
 5. Double-click `auto_check_setup.bat` once: Amazon is then checked every 15 minutes in the background, and the worklist's
-   **Check Amazon now** button works.
+   **Check Amazon now** button and the ticket's **Open folder** button work.
 
 ## Daily use
 | Do | How |

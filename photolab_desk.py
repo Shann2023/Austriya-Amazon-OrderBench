@@ -9,9 +9,10 @@ import argparse, csv, html, io, json, re, shutil, sys, time, zipfile
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, unquote, urlparse
 import requests
 
+TASK = "Austriya Amazon OrderBench - check Amazon"   # the scheduled task made by auto_check_setup.bat
 APP_DIR = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
 CONFIG = APP_DIR / "config.json"
 DEFAULTS = {
@@ -266,7 +267,7 @@ details{margin-top:12px;font-size:13px}summary{cursor:pointer;color:var(--mut)}t
 td{border-bottom:1px solid #eee;padding:3px 8px;vertical-align:top}td:first-child{color:var(--mut);width:35%}
 table.q{font-size:15px;max-width:560px;margin-top:10px}table.q td{border-color:#e3e6ea;padding:5px 8px 5px 0}
 a{color:#06c}.back{display:inline-block;background:#111;color:#fff;font-weight:700;text-decoration:none;padding:8px 14px;border-radius:6px;margin-bottom:12px}.back:hover{background:#444}
-.sc{display:inline-block;background:#0b5cad;color:#fff;font-weight:700;font-size:14px;text-decoration:none;padding:8px 12px;border-radius:6px;white-space:nowrap}.sc:hover{background:#084a8c}
+.sc{display:inline-block;background:#0b5cad;color:#fff;font-weight:700;font-size:14px;text-decoration:none;padding:8px 12px;border-radius:6px;white-space:nowrap}.sc:hover{background:#084a8c}.dir{background:#fff;color:#111;border:1px solid #9aa1ab;padding:7px 12px}.dir:hover{background:#eef0f3}
 .cancel{background:#b00020;color:#fff;font-weight:800;font-size:20px;padding:8px 14px;border-radius:8px;margin:12px 0 0}
 .cols{display:grid;grid-template-columns:1fr 240px;gap:16px;align-items:start}.shipinfo{position:sticky;top:12px;padding:12px 14px;margin-top:14px;display:flex;flex-direction:column;gap:8px}
 .shipinfo div{font-size:15px}.shipinfo b{font-size:16px}.shipinfo .sub{font-size:12px}.shipinfo .tip{width:auto}.lbl{background:#e67700;text-align:center}.lbl:hover{background:#b35c00}
@@ -742,9 +743,12 @@ def ticket_html(order, items, folder, status=""):
     out = ["<!doctype html><meta charset=utf-8><title>%s</title><style>%s</style><body class=tk>" % (e(order["orderId"]), CSS),
            # going back in history keeps the operator's place and filter; the link covers a ticket opened on its own
            "<a class=back href='../../index.html' onclick='if(history.length>1){history.back();return false}'>&#8592; Go back to orders</a>"
-           "<div class=top><div><div class=oid>Order %s</div><div class=sub>Placed %s%s</div></div><div class=ship>%s</div>%s</div>%s"
+           "<div class=top><div><div class=oid>Order %s</div><div class=sub>Placed %s%s</div></div><div class=ship>%s</div>%s%s</div>%s"
            % (e(order["orderId"]), e((order.get("createdTime") or "")[:10]), " &middot; <b>%d items</b>" % len(items) if len(items) > 1 else "",
-              ("Ship by " + e(sb)) if sb else "", seller_central(order["orderId"]),
+              ("Ship by " + e(sb)) if sb else "",
+              # Windows opens the folder through the orderbench: link (set up by auto_check_setup.bat); a page cannot open Explorer itself
+              "<a class='sc dir' href='orderbench://open/%s/%s' title='Opens this order&#39;s folder in To print (the original photos once that is cleared). If nothing happens, run auto_check_setup.bat once on this computer.'>Open folder</a>"
+              % (quote(folder.parent.name), quote(folder.name)), seller_central(order["orderId"]),
               "<div class=cancel>CANCELLED ON AMAZON - DO NOT PRINT</div>" if status == "CANCELLED" else "") + "<div class=cols><div>"]
     for it in items:
         pi, low = job_line(it), low_quality(it, folder)
@@ -1500,6 +1504,27 @@ def run_once(cfg, demo=False, force=False):
             "Download an order report in Seller Central and drag it onto import_report.bat instead.")
 
 
+def open_link(cfg, url):
+    """What a page asked for through the orderbench: link. Any web page could call this link, so it can only start the
+    Amazon check or open a saved order's folders - nothing else."""
+    import os, subprocess
+    u = urlparse(url)
+    if u.netloc == "check":
+        return subprocess.run(["schtasks", "/run", "/tn", TASK], creationflags=0x08000000)   # no console window
+    if u.netloc == "open":
+        for root in (Path(cfg["output_dir"]).resolve(), (APP_DIR / "Demo_Orders").resolve()):
+            f = (root / unquote(u.path).strip("/")).resolve()
+            if root in f.parents and (f / "order.json").exists():
+                # the order's folders in "To print" (one per size and finish); once those are printed and cleared away, the originals
+                oid = json.loads((f / "order.json").read_text(encoding="utf-8")).get("order", {}).get("orderId")
+                placed = json.loads((root / "to_print.json").read_text(encoding="utf-8")) if (root / "to_print.json").exists() else {}
+                jobs = sorted({(root / "To print" / rel).parent for rel in placed.get(oid, {}).values() if (root / "To print" / rel).exists()})
+                for d in jobs or [f]:
+                    os.startfile(d)
+                return
+    log("Ignored link: %s" % url[:80])
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--once", action="store_true")
@@ -1509,6 +1534,7 @@ def main():
     ap.add_argument("--rebuild", action="store_true", help="re-make tickets and indexes from saved orders")
     ap.add_argument("--check", action="store_true", help="ask Amazon which saved orders were cancelled or shipped")
     ap.add_argument("--report", metavar="FILE_OR_FOLDER", help="import a Seller Central order report")
+    ap.add_argument("--link", metavar="URL", help="run an orderbench: link clicked on a page (check Amazon, open an order folder)")
     ap.add_argument("--probe", metavar="ORDER_ID", help="print the structure Amazon returns for one order")
     ap.add_argument("--inspect", metavar="ORDER_ID", help="show the layout of a saved order's choices with personal text hidden")
     a = ap.parse_args()
@@ -1519,6 +1545,8 @@ def main():
         root.mkdir(parents=True, exist_ok=True)
         (root / "amazon_status.json").write_text(json.dumps({"checked": "demo", "orders": {"DEMO-004": "CANCELLED"}}), encoding="utf-8")
         return run_once(cfg, demo=True, force=True)
+    if a.link:
+        return open_link(cfg, a.link)
     if a.rebuild:
         return rebuild(cfg)
     if a.check:
