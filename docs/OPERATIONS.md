@@ -13,7 +13,8 @@ ship-by date on tickets). Save. Columns only appear in reports generated *after*
 3. Open `C:\PhotoLab\Orders\index.html` in Chrome or Edge. Orders are grouped by ship-by day, most urgent first:
    red **LATE**, then **TODAY**, **TOMORROW** and later days. Click a day at the top to jump to it.
    - Tick **Printed** on each item as it comes off the printer, then **Packed** when the order is packed. Packed unlocks once every item is printed.
-   - Finished orders leave the **To do** list the next time the page is opened or a filter is clicked. Find them under **Finished**; untick to undo.
+   - Finished orders leave the **To do** list the next time the page is opened or a filter is clicked. Find them under **Finished**.
+     **Put back to To do** on a finished order clears its ticks so it can be redone (also for shipped orders, e.g. a reprint for a lost package).
    - Use the printer list to work one machine at a time. **Needs checking** lists orders with missing photos or details.
    - After importing new orders, refresh the page (F5). Ticks are kept.
    - Click an order number or picture to open its ticket; **Go back to orders** returns to the same place on the worklist.

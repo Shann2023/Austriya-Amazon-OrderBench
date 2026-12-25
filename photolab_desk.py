@@ -629,7 +629,7 @@ button{cursor:pointer}button.on{background:#111;color:#fff}input[type=search]{fl
 #days a{padding:4px 12px;border:1px solid #888;border-radius:20px;color:#111;text-decoration:none;background:#fff}
 #days a.late{background:#b00020;border-color:#b00020;color:#fff}#days a.today{background:#111;border-color:#111;color:#fff}
 .day{scroll-margin-top:170px}.day h2{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;font-size:22px;margin:26px 0 8px}
-.day h2 button{margin-left:auto;font-size:13px;font-weight:400}.day.late .when{color:#b00020}.prog{font-size:15px;font-weight:400;color:#444}
+.day.late .when{color:#b00020}.prog{font-size:15px;font-weight:400;color:#444}
 .order{background:#fff;border:1px solid #bbb;border-left:8px solid #888;border-radius:8px;margin:0 0 12px;padding:10px 14px;break-inside:avoid}
 .order.part{border-left-color:#d48a00}.order.ready{border-left-color:#06c}.order.gone{border-left-color:#b00020}.order[data-gone='1'] .it{opacity:.45}.order[data-gone='1'] .it label,.order[data-shipped='1'] label{visibility:hidden}.order[data-shipped='1'] .it{opacity:.45}.order.done{border-left-color:#1a7f37;background:#eef8f0}
 .when:empty{display:none}.head{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.who{font-size:17px;font-weight:700}.head .st{margin-left:auto;font-weight:700}
@@ -665,7 +665,9 @@ const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+Stri
 const plural=(n,w)=>n+' '+w+(n===1?'':'s');
 
 function load(){
-  orders.forEach(o=>{items(o).forEach(i=>box(i).checked=get(i.dataset.key));packed(o).checked=get(packKey(o))});
+  orders.forEach(o=>{
+    if(get(o.dataset.id+':reopen')) delete o.dataset.shipped;   // put back after Amazon said shipped, e.g. to resend a lost package
+    items(o).forEach(i=>box(i).checked=get(i.dataset.key));packed(o).checked=get(packKey(o))});
 }
 function markOrder(o,on){
   items(o).forEach(i=>{box(i).checked=on;set(i.dataset.key,on)});
@@ -685,6 +687,7 @@ function refresh(){
     o.className='order '+s;
     $('.st',o).textContent={done:shipped(o)?'\\u2713 Shipped on Amazon':gone(o)?'Cancelled - set aside':'\\u2713 Finished',gone:'CANCELLED',ready:'Printed - ready to pack',part:n+' of '+all.length+' items printed',new:'To print'}[s];
     $('.allp',o).hidden=gone(o)||shipped(o)||all.length<2||n===all.length;
+    $('.reopen',o).hidden=!done(o);
   });
   const links=[];
   days.forEach(d=>{
@@ -693,7 +696,6 @@ function refresh(){
     d.classList.toggle('late',when==='LATE');
     $('.when',d).textContent=when;
     $('.prog',d).textContent=fin+' of '+plural(os.length,'order')+' finished';
-    $('.dayall',d).hidden=!os.some(o=>!done(o)&&!gone(o));
     if(rest){
       const a=document.createElement('a'); a.href='#'+d.id; a.className=when.toLowerCase();
       a.textContent=(when?when+' \\u00b7 ':'')+d.dataset.label+' ('+rest+')'; links.push(a);
@@ -729,10 +731,11 @@ document.addEventListener('click',e=>{
   const t=e.target;
   if(t.dataset.f){show=t.dataset.f;refresh();filter()}
   else if(t.classList.contains('allp')){markOrder(t.closest('.order'),true);refresh()}
-  else if(t.classList.contains('dayall')){
-    const d=t.closest('.day'), os=$$('.order',d).filter(o=>!done(o)&&!gone(o));
-    if(!confirm('Mark all '+plural(os.length,'unfinished order')+' for '+d.dataset.label+' as printed and packed?')) return;
-    os.forEach(o=>{markOrder(o,true);packed(o).checked=true;set(packKey(o),true)});
+  else if(t.classList.contains('reopen')){
+    const o=t.closest('.order');
+    if(!confirm('Put order '+o.dataset.id+' back to To do? Its Printed and Packed ticks will be cleared.')) return;
+    markOrder(o,false);packed(o).checked=false;set(packKey(o),false);
+    if(o.dataset.shipped){set(o.dataset.id+':reopen',true);delete o.dataset.shipped}
     refresh();
   }
   else if(t.closest('#days a')){   // the chosen day may be hidden by a filter
@@ -834,7 +837,7 @@ def build_index(out_file, order_files, title):
         check = gone or any(needs_check(it, f.parent) for it in items)
         find = " ".join([oid, who] + ["%s %s %s" % (it["sku"], it["title"], job_line(it)["sz"].replace(" ", "")) for it in items]).lower()
         card = ("<article class=order data-id='%s' data-gone='%s' data-shipped='%s' data-check='%s' data-find='%s'><div class=head><span class=who>%s</span>"
-                "<a href='%s/job-ticket.html'>%s</a>%s%s<span class=st></span>%s<button class=allp>Mark all items printed</button>"
+                "<a href='%s/job-ticket.html'>%s</a>%s%s<span class=st></span>%s<button class=allp>Mark all items printed</button><button class=reopen>Put back to To do</button>"
                 "<label class=t><input type=checkbox class=packed> %s</label></div>%s<div class=cols><div>%s</div>%s</div></article>"
                 % (e(oid), "1" if gone else "", "1" if status == "SHIPPED" else "", "1" if check else "", e(find), e(who), rel, e(oid),
                    "<span class='badge s'>%d items</span>" % len(items) if len(items) > 1 else "",
@@ -843,7 +846,7 @@ def build_index(out_file, order_files, title):
                    "".join(index_item(oid, rel, it, f.parent) for it in items), ship_panel(o)))
         days.setdefault((key or "9999", sb or "No ship-by date"), []).append((o.get("createdTime", ""), card))
     body = ["<section class=day id='d%s' data-day='%s' data-label='%s'><h2><span class=when></span><span>%s</span>"
-            "<span class=prog></span><button class=dayall>Mark whole day finished</button></h2>%s</section>"
+            "<span class=prog></span></h2>%s</section>"
             % (k, k, e(label), e(label if k == "9999" else "Ship by " + label), "".join(c for _, c in sorted(cards)))
             for (k, label), cards in sorted(days.items())]
     buttons = "".join("<button data-f=%s data-name='%s'>%s</button>" % (k, n, n) for k, n in (
