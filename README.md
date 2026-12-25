@@ -1,55 +1,81 @@
 # PhotoLab Desk
 
-Order-prep tool for **Austriya Photo** (New Jersey, USA), which sells custom photo prints and magnets on Amazon.com using
-**Amazon Custom**. It replaces the manual routine of opening each order, downloading the customer's photos, and working
-out what to print. Private, internal business tool - all rights reserved.
+Order-prep tool for **Austriya Photo** (New Jersey, USA), which sells custom photo prints and magnets on Amazon.com through
+**Amazon Custom**. It replaces opening each order by hand, downloading the customer's photos and working out what to print.
+Private, internal business tool - all rights reserved.
 
-**Status (v0.1, Dec 2026): Phase 1 works.** Import an Amazon order report and it creates one folder per order with the
-customer's photos, a print-operator job ticket, and a worklist sorted by ship-by date. Resizing, printing and shipping
-labels are still manual (see [docs/ROADMAP.md](docs/ROADMAP.md)).
+**Status (Dec 2026):** download, worklist, job tickets and the "To print" folder work on the owner's PC; not yet installed in
+the lab. Printing to the Noritsu / Canon and buying shipping labels are still manual (see [docs/ROADMAP.md](docs/ROADMAP.md)).
 
-## What it does
-1. Reads an **order report** downloaded from Seller Central (no restricted Amazon API access needed).
-2. Downloads each customer's customization files (cropped template + original photos) from the report's Customized URL.
-3. Writes `C:\PhotoLab\Orders\<date>\<OrderID>_<Customer>\` with the images, `job-ticket.html` and `order.json`.
-4. Builds `Orders\index.html`, the print operator's worklist: orders grouped by ship-by day with the preview, **total prints**,
-   copies per photo, size, finish and printer, plus Printed / Packed ticks, filters and search.
-5. Works out counts from the customer's menu choices and the product catalog (`products.csv`): e.g. 2 x "Set of 20" = 40 prints.
-6. Flags orders to check first: missing photos, unclear counts, low-quality photos, and orders cancelled on Amazon
-   (the last needs the Amazon connection).
+## How it works
+1. **Import an order report** downloaded from Seller Central (one file a day; Amazon will not give this app photos or
+   addresses directly). Orders already imported are skipped, so overlapping reports are safe.
+2. For each unshipped order it downloads the customer's photos and choices and writes
+   `Orders\<date>\<OrderID>_<Customer>\` with the images, `job-ticket.html` and `order.json`.
+3. It works out what to print from the customer's menu choices and the product sheet `products.csv`
+   (e.g. 2 x "Set of 20" = 40 prints; 8 prints from 4 photos = 2 copies each). It never guesses: unclear orders are flagged.
+4. It builds the worklist `Orders\index.html` and copies the photos into `Orders\To print\`.
+5. With Amazon credentials it checks Amazon on every import and, if set up, every 15 minutes: shipped orders finish by
+   themselves, cancelled ones turn red, and new orders not imported yet are listed at the top.
 
-## Quick start (Windows)
-1. Install Python 3.11+ (tick "Add to PATH") and VS Code with the Python extension.
-2. Clone this repo, open the folder in VS Code, then in the terminal:
+## For the print operator
+**Worklist** (`Orders\index.html`, open in Chrome or Edge; press F5 to refresh)
+- Orders grouped by ship-by day: **LATE**, **TODAY**, **TOMORROW**, later days.
+- Each order: preview (orange frame - how the customer cropped it, not a photo to print), total prints, copies per photo,
+  size, finish, printer, and a **shipping panel** (ship by, service - red if faster than Standard, deliver by, city).
+- Tick **Printed** per item and **Packed** per order. **Put back to To do** reopens a finished order (e.g. a reprint).
+- Filters: To do, Ready to pack, **Needs checking** (missing photos, unclear counts, low-quality photos, retouch requests,
+  cancelled orders), Finished, All; plus printer and search.
+- Buttons: **Open in Seller Central** to double-check an order, **Print Label** to buy the label there.
+- Ticks are saved in that browser on that PC only.
+
+**Job ticket** (click an order): everything above in large print, every photo, the customer's choices, and the **full
+address and delivery note** - kept for reprints after Seller Central stops showing the address. **Go back to orders** returns
+to the same place on the worklist.
+
+**To print folder**: one folder per order under each printer, ready to open in the printer software:
+`Noritsu\3.5x2.5 Glossy - Customer - 113-...\2 copies of 3.5x2.5 Glossy - photo 2 of 4.jpg`.
+Orders that need a look go under `CHECK FIRST`. Photos are not cropped - follow the preview. Delete or move a folder once
+printed; it will not come back. Shipped and cancelled orders are removed automatically.
+
+## Setup (Windows)
+1. Install Python 3.11+ (tick "Add to PATH"). Clone this repo, then in its folder:
    ```
    python -m venv .venv
    .venv\Scripts\activate
    pip install -r requirements.txt
    ```
-3. Try it without Amazon: `python photolab_desk.py --demo` and open `Demo_Orders\<date>\index.html`.
-4. Real use: download an order report (see [docs/OPERATIONS.md](docs/OPERATIONS.md)), then run
-   `python photolab_desk.py` (or press Run in VS Code). It offers the newest report in your Downloads folder -
-   press Enter to import it. You can also drag a report onto `import_report.bat`.
+2. Try it with fake orders: `python photolab_desk.py --demo`, then open `Demo_Orders\index.html`.
+3. In Seller Central turn on the extra report columns listed in [docs/OPERATIONS.md](docs/OPERATIONS.md).
+4. Optional Amazon connection (shipped/cancelled/new-order checks): fill in `config.json` (created on first run; see
+   `config.example.json`). **It holds credentials - never commit or share it.**
+5. Optional: double-click `auto_check_setup.bat` once to check Amazon every 15 minutes in the background.
 
-`config.json` is created on first run (copy `config.example.json` for reference). It is only needed for the optional
-Amazon connection and to change folders. **It holds credentials - never commit it.**
+## Daily use
+| Do | How |
+|---|---|
+| Import today's orders | Download an order report, then `python photolab_desk.py` (offers the newest report in Downloads - press Enter), or drag the report onto `import_report.bat` |
+| Check Amazon now | Double-click `check_orders.bat` (or `python photolab_desk.py --check`), then F5 |
+| After editing `products.csv` | Save and close Excel, then `python photolab_desk.py --rebuild` |
+| Something looks wrong | See [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md); details are in `photolab.log` |
 
-## Repo layout
+## Files
 | Path | Purpose |
 |---|---|
-| `photolab_desk.py` | The whole program (single file) |
-| `products.csv` | Product catalog: size, prints per order, finish, printer, notes per SKU |
-| `import_report.bat` | Windows launcher - drag a downloaded order report onto it |
-| `check_orders.bat` | Windows launcher - checks Amazon for cancelled orders and refreshes the worklist |
-| `config.example.json` | Settings template |
-| `tests/` | Unit tests: `python -m unittest discover tests` |
-| `docs/` | Operations runbook, developer notes, troubleshooting, roadmap |
-
-## Working with Claude Code
-See [CLAUDE.md](CLAUDE.md) (instructions), [docs/HANDOVER.md](docs/HANDOVER.md) (status, history, what is verified) and
-[docs/PHASE3_PRINT_PIPELINE.md](docs/PHASE3_PRINT_PIPELINE.md) (printing, on hold until the worklist is settled). Permissions are enforced by `.claude/settings.json`.
+| `photolab_desk.py` | The whole program (one file) |
+| `products.csv` | Product sheet per SKU: size, prints per order (number or `choose`), finish, printer, note (`CHECK...` sends orders to Needs checking) |
+| `import_report.bat`, `run.bat` | Import a report (drag onto it / asks for one) |
+| `check_orders.bat`, `auto_check_setup.bat` | Check Amazon now / every 15 minutes |
+| `config.example.json` | Settings template (`output_dir`, `retention_days`, Amazon keys) |
+| `tests/` | `python -m unittest discover tests` |
+| `docs/` | [Operations](docs/OPERATIONS.md), [developer notes](docs/DEVELOPER.md), [troubleshooting](docs/TROUBLESHOOTING.md), [roadmap](docs/ROADMAP.md), [handover](docs/HANDOVER.md) |
 
 ## Data protection
-Order folders and reports contain **customer names, addresses and phone numbers**. They are excluded by `.gitignore`;
-keep this repo **private** and never commit them. Delete old order folders regularly (or set `retention_days`).
-Amazon's Data Protection Policy applies to buyer data - check its current retention rules.
+Order folders, the To print folder, reports and `photolab.log` contain **customer names and addresses**. `.gitignore`
+keeps them out of this repo; keep the repo **private** and never commit them. On the lab network, share only the Orders
+folder - never the program folder (it holds `config.json`). Old orders are kept until deleted (`retention_days` is 0);
+check how long Amazon's Data Protection Policy allows buyer data to be kept and set `retention_days` to match.
+
+## Working with Claude Code
+See [CLAUDE.md](CLAUDE.md) (instructions) and [docs/HANDOVER.md](docs/HANDOVER.md) (status and what is verified).
+Permissions are enforced by `.claude/settings.json`.
