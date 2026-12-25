@@ -22,10 +22,13 @@ the lab. Printing to the Noritsu / Canon and buying shipping labels are still ma
 **Worklist** (`Orders\index.html`, open in Chrome or Edge; press F5 to refresh)
 - Orders grouped by ship-by day: **LATE**, **TODAY**, **TOMORROW**, later days.
 - Each order: preview (orange frame - how the customer cropped it, not a photo to print), total prints, copies per photo,
-  size, finish, printer, and a **shipping panel** (ship by, service - red if faster than Standard, deliver by, city).
+  size, finish, printer, and a **shipping panel** (ship by, service - red if faster than Standard, deliver by, full address).
 - Tick **Printed** per item and **Packed** per order. **Put back to To do** reopens a finished order (e.g. a reprint).
-- Filters: To do, Ready to pack, **Needs checking** (missing photos, unclear counts, very low-quality photos, retouch requests,
-  cancelled orders), Finished, All; plus printer and search.
+- The row of numbers at the top is the dashboard; click one to see those orders: To print (orders and prints), one per printer,
+  Ready to pack, **Needs checking** (missing photos, unclear counts, very low-quality photos, retouch requests), Cancelled,
+  Finished, All. Search is next to it.
+- **Group by Print job** puts the same cards under printer + size + finish, to print the same paper together.
+- Notes on a card: red **DO NOT PRINT YET** (ticking Printed asks first), orange **CHECK**, yellow tips.
 - Buttons: **Open in Seller Central** to double-check an order, **Print Label** to buy the label there.
 - Ticks are saved in that browser on that PC only.
 

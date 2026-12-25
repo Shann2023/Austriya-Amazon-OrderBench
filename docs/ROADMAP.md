@@ -12,6 +12,7 @@
   the cut pieces; watch the first live orders.
 - **Re-crop in the app before printing** (idea): let the operator adjust a photo's crop on the ticket, e.g. to remove black bars, and
   rebuild the sheet, instead of fixing it in Photoshop.
+- **Print Station mode** (idea, not built): one job at a time on screen. The To print list filtered to one printer in Print job view covers most of it.
 - **Remove the daily manual report download** (see restricted roles below).
 - **Phase 3 - resize, route, print (on hold until the owner says so; [brief](PHASE3_PRINT_PIPELINE.md)):** libvips (`pyvips`) to crop/resize to print size, sRGB output, effective-ppi warning (a 12 MP photo at 44x100 in is ~40 ppi), write into printer hot folders.
   - Canon PRO-4600: Direct Print Plus hot folders (confirm feature in the installed version).
