@@ -13,7 +13,7 @@ orders written to `C:\PhotoLab\Orders` (same folder tree on Windows - the case d
 | Ticket layout, per-order index, set-of-N counts | Noritsu Green III Hot Folder support; Canon hot-folder behaviour in the installed software |
 | Ship-by dates (when the report has "Latest ship date") | Amazon Shipping API for this account (labels still bought by hand) |
 | Polling mode cannot get photos (restricted API roles) | A real cancelled order (tested with demo data only) |
-| Customers choose counts in listing menus (wallet, 8x10, 5x5) | Amazon's data-retention limits for buyer data (`retention_days` is off) |
+| Customers choose counts in listing menus (wallet, 8x10, 5x5); the Noritsu software opens PNG files (owner, 2026-12-24) | Amazon's data-retention limits for buyer data (`retention_days` is off) |
 
 ## History in one paragraph
 Started as "automate download + resize + labels". Amazon's API withholds customer data and the customization link from apps

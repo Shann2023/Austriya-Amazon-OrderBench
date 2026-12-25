@@ -18,7 +18,6 @@
 
 ## Open questions
 - Products marked `CHECK` in `products.csv`: confirm the count when an order comes in.
-- Can the Noritsu software open PNG files? Many customers upload PNG.
 - Magnets: which machine prints them? Small sizes: printed multi-up on a larger sheet?
 - Data retention period allowed by Amazon's Data Protection Policy (`retention_days`).
 
