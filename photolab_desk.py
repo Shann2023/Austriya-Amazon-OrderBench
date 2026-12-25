@@ -498,7 +498,8 @@ def clean_rows(details):
     return key, rest
 
 
-MIN_PPI_SMALL, MIN_PPI_LARGE = 150, 100   # short side up to NORITSU_MAX / larger prints, which are viewed from further away
+MIN_PPI_SMALL, MIN_PPI_LARGE = 150, 100   # warn below this: short side up to NORITSU_MAX / larger prints, viewed from further away
+HOLD_PPI_SMALL, HOLD_PPI_LARGE = 100, 60   # hold the order for checking below this (owner's choice, 2026-12-24)
 
 
 @lru_cache(maxsize=None)
@@ -512,8 +513,8 @@ def pixels(path):
         return None
 
 
-def low_quality(it, folder):
-    """{photo: dots per inch} for photos too small for the print size.
+def low_quality(it, folder, hold=False):
+    """{photo: dots per inch} for photos too small for the print size (hold=True: so small the order waits for a check).
     shortcut: assumes the whole photo is used, so a customer's zoomed-in crop is really lower; read buyerPlacement when we crop for them."""
     size, (_, photos, sure) = product_info(it["title"], it["sku"])["size"], split_images(it)
     if not size or not sure:
@@ -521,7 +522,8 @@ def low_quality(it, folder):
     short, long = sorted(size)
     found = {p: px for p in photos if (px := pixels(folder / p))}
     ppi = {p: int(min(a / short, b / long)) for p, (a, b) in found.items()}
-    return {p: v for p, v in ppi.items() if v < (MIN_PPI_SMALL if short <= NORITSU_MAX else MIN_PPI_LARGE)}
+    small, large = (HOLD_PPI_SMALL, HOLD_PPI_LARGE) if hold else (MIN_PPI_SMALL, MIN_PPI_LARGE)
+    return {p: v for p, v in ppi.items() if v < (small if short <= NORITSU_MAX else large)}
 
 
 def low_quality_text(low):
@@ -533,7 +535,7 @@ def needs_check(it, folder):
     """True if someone should look at this item before it is printed."""
     return bool(it["warning"] or not it["images"] or job_line(it)["total"] is None or job_line(it)["split"].startswith("CHECK")
             or product_info(it["title"], it["sku"])["note"].startswith("CHECK")
-            or low_quality(it, folder)
+            or low_quality(it, folder, hold=True)
             or any(re.search("enhance|restor", k, re.I) and not re.match(r"no\b", v, re.I) for k, v in options(it)))
 
 
@@ -875,17 +877,19 @@ def print_files(order, items, folder):
     Each order has its own folder (one per size and finish), so it is its own job on the Noritsu and can be checked alone."""
     jobs = [(it, job_line(it), split_images(it)[1]) for it in items]
     check = any(needs_check(it, folder) or set(photos) - set(pi["copies"]) for it, pi, photos in jobs)   # never split an order between the two places
-    groups = {}   # photos are numbered across all items that share a folder
+    groups, low = {}, {}   # photos are numbered across all items that share a folder
     for it, pi, photos in jobs:
         kind = "%s %s" % (pi["sz"].replace(" x ", "x").replace(" in", ""), finish_of(it) or "finish - see ticket")
         groups.setdefault((pi["printer"], kind), []).extend((src, pi["copies"].get(src)) for src in photos)
+        low.update(low_quality(it, folder))
     clean = lambda x: re.sub(r'[<>:"/\\|?*]', "-", str(x)).strip(" .")
     out = {}
     for (printer, kind), photos in groups.items():
         job = "%s - %s - %s" % (kind, buyer_name(order), order["orderId"])
         for i, (src, n) in enumerate(photos, 1):
-            name = "%s of %s - photo %d of %d%s" % ("CHECK copies" if n is None else "1 copy" if n == 1 else "%d copies" % n,
-                                                    kind, i, len(photos), Path(src).suffix)
+            # copies, size and finish first: the Noritsu job list reads left to right
+            name = "%s of %s - photo %d of %d%s%s" % ("CHECK copies" if n is None else "1 copy" if n == 1 else "%d copies" % n,
+                                                    kind, i, len(photos), " - LOW QUALITY" if src in low else "", Path(src).suffix)
             out[src] = "/".join(clean(x) for x in (["CHECK FIRST"] if check else []) + [printer, job, name])
     return out
 

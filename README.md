@@ -24,7 +24,7 @@ the lab. Printing to the Noritsu / Canon and buying shipping labels are still ma
 - Each order: preview (orange frame - how the customer cropped it, not a photo to print), total prints, copies per photo,
   size, finish, printer, and a **shipping panel** (ship by, service - red if faster than Standard, deliver by, city).
 - Tick **Printed** per item and **Packed** per order. **Put back to To do** reopens a finished order (e.g. a reprint).
-- Filters: To do, Ready to pack, **Needs checking** (missing photos, unclear counts, low-quality photos, retouch requests,
+- Filters: To do, Ready to pack, **Needs checking** (missing photos, unclear counts, very low-quality photos, retouch requests,
   cancelled orders), Finished, All; plus printer and search.
 - Buttons: **Open in Seller Central** to double-check an order, **Print Label** to buy the label there.
 - Ticks are saved in that browser on that PC only.

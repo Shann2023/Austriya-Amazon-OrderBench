@@ -22,7 +22,9 @@ ship-by date on tickets). Save. Columns only appear in reports generated *after*
      deliver-by date and ship-to city. The ticket's panel also has the **full street address** and the customer's **delivery note**, so a lost package
      can be reprinted and resent after Seller Central stops showing the address. **Print Label** opens the order in Seller Central to buy and print the label.
    - **Open in Seller Central** (blue button on every order and ticket): use it whenever something looks off.
-   - **LOW QUALITY** means the photo is too small for the print size (under 150 dots per inch, or 100 for prints over 12 in wide).
+   - **LOW QUALITY** means the photo is small for the print size: under 150 dots per inch (100 for prints over 12 in wide). The order is still
+     ready to print, and the file name in "To print" ends with `LOW QUALITY`. Under 100 dots per inch (60 over 12 in) the order goes to
+     **Needs checking** and `CHECK FIRST` instead.
    - **Automatic Amazon check**: double-click `auto_check_setup.bat` once per computer. Windows then checks Amazon every 15 minutes while the PC
      is on (and soon after it starts), with no window. Press F5 to see the result; the time of the last check is at the top of the worklist.
      To stop it: Task Scheduler > `PhotoLab Desk - check Amazon` > Delete. Problems are written to `photolab.log`.
@@ -36,7 +38,7 @@ ship-by date on tickets). Save. Columns only appear in reports generated *after*
    - **`To print` folder** (inside the Orders folder): under each printer, **one folder per order**, named size and finish, customer, order number,
      e.g. `Noritsu\3.5x2.5 Glossy - Pat Lee - 113-...\2 copies of 3.5x2.5 Glossy - photo 2 of 4.jpg`. Folders sort by size, so the same paper is
      together; check ship-by dates on the worklist. An order with two sizes or finishes gets a folder for each. Photos are **not cropped**: follow the preview.
-     **CHECK FIRST** holds the whole order if anything in it is under Needs checking (low quality, unsure count, retouching requested...).
+     **CHECK FIRST** holds the whole order if anything in it is under Needs checking (very low quality, unsure count, retouching requested...).
      Delete or move the order's folder once it is printed; it will not come back. Shipped and cancelled orders are removed at the next Amazon check.
      Ticking Printed on the worklist does not touch these files.
 4. Open each ticket. Big line = **total prints**, size, printer badge. Below it: how the count was worked out, finish,

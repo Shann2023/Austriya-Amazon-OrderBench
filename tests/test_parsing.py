@@ -168,8 +168,13 @@ class LowQuality(unittest.TestCase):
             p.build_index(Path(t) / "index.html", [folder / "order.json"], "T")
             h = (Path(t) / "index.html").read_text(encoding="utf-8")
             self.assertIn("about 100 dots per inch", h)
-            self.assertIn("data-id='A1' data-gone='' data-shipped='' data-check='1'", h)
+            self.assertIn("data-id='A1' data-gone='' data-shipped='' data-check=''", h)   # warned, but 100 is not low enough to hold
             self.assertIn("about 100 dots per inch", p.ticket_html({"orderId": "A1"}, [it], folder))
+            self.assertEqual(p.print_files({"orderId": "A1"}, [it], folder)["item1/0.jpg"],
+                             "Noritsu/8x10 finish - see ticket - customer - A1/1 copy of 8x10 finish - see ticket - photo 1 of 1 - LOW QUALITY.jpg")
+            Image.new("1", (790, 990)).save(folder / "item1" / "0.jpg")
+            p.pixels.cache_clear()
+            self.assertTrue(p.needs_check(it, folder))   # 99 dpi: held
 
     def test_unreadable_photo_does_not_crash(self):
         self.assertEqual(p.low_quality(item(1, images=photos(1)), Path("nowhere")), {})
