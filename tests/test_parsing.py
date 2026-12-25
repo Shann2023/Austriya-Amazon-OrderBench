@@ -332,6 +332,53 @@ class Index(unittest.TestCase):
             p.build_index(root / "index.html", sorted(root.glob("*/*/order.json")), "T")
             return (root / "index.html").read_text(encoding="utf-8")
 
+    def test_dashboard_tiles_and_print_job_groups(self):
+        page = self.build(("A1", "2026-12-15T07:59:59Z", [item(1, "8x10 Photo Print Matte"), item(2, "5x7 Photo Print Glossy")]))
+        for tile in ("data-f=todo", "data-p='Noritsu'", "data-f=pack", "data-f=check", "data-f=gone", "data-f=done", "data-f=all"):
+            self.assertIn("<button class=tile %s>" % tile, page)
+        self.assertIn("data-due='2026-12-14' data-duel='Mon Dec 14' data-job='Noritsu - 5x7 Glossy + Noritsu - 8x10 Matte'", page)
+        self.assertIn("<button data-v=job>Print job</button>", page)
+
+    def test_warning_levels(self):
+        page = self.build(("A1", "2026-12-15T07:59:59Z", [item(1, "8x10 Photo Print Matte", images=[]), item(2, WALLET)]))
+        self.assertIn("<div class=blk>DO NOT PRINT YET: photo or details missing - open the ticket</div>", page)
+        self.assertIn("the number of prints was not found</div>", page)
+        self.assertIn("data-block='photo or details missing - open the ticket'", page)
+        self.assertIn("<details class=sub><summary>Product details</summary>8x10 Photo Print Matte<br>SKU ", page)
+
+    def test_ticket_matches_the_worklist(self):
+        opt = [["a > label", "Option Dropdown 1"], ["a > optionSelection > label", "10 prints (5 sets)"], ["a > amount", "5"], ["a > name", "x"]]
+        magnet = item(1, "Custom Photo Magnet 4x4", details=opt)
+        self.assertEqual(p.headline(magnet), "10 magnets &middot; 4 x 4 in")          # magnets have no finish
+        self.assertEqual(p.job_name(magnet), "Magnet - 4x4")
+        page = self.build(("A1", "2026-12-15T07:59:59Z", [magnet]))
+        self.assertNotIn("Option Dropdown 1", page)                                   # the count is already in the headline
+        t = p.ticket_html({"orderId": "A1"}, [magnet, item(2, "8x10 Photo Print Matte", images=[])], Path("nowhere"))
+        self.assertIn("<td>Option Dropdown 1</td><td><b>10 prints (5 sets)</b></td>", t)   # the ticket keeps the choice
+        self.assertNotIn("amount", t.split("<details>")[0])   # raw Amazon fields stay in the fold
+        self.assertIn("<div class=blk>DO NOT PRINT YET: No photo was found for this item.</div>", t)
+
+    def test_open_folder_link_only_opens_order_folders(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            order = Path(tmp) / "2026-12-15" / "A1_Some Buyer"
+            order.mkdir(parents=True)
+            (order / "order.json").write_text("{}")
+            self.assertIn("href='orderbench://open/2026-12-15/A1_Some%20Buyer'", p.ticket_html({"orderId": "A1"}, [], order))
+            with mock.patch("os.startfile", create=True) as start, mock.patch.object(p, "log"):
+                p.open_link({"output_dir": tmp}, "orderbench://open/2026-12-15/A1_Some%20Buyer/")
+                start.assert_called_once_with(order.resolve())
+                for bad in ("orderbench://open/2026-12-15", "orderbench://open/../../Windows", "orderbench://open/C:/Windows", "orderbench://run/calc"):
+                    p.open_link({"output_dir": tmp}, bad)
+                start.assert_called_once()
+            job = Path(tmp) / "To print" / "Noritsu" / "8x10 Matte - Some Buyer - A1"
+            job.mkdir(parents=True)
+            (job / "1.jpg").write_text("x")
+            (order / "order.json").write_text('{"order": {"orderId": "A1"}}')
+            (Path(tmp) / "to_print.json").write_text(json.dumps({"A1": {"item1/1.jpg": "Noritsu/8x10 Matte - Some Buyer - A1/1.jpg", "item1/2.jpg": "Noritsu/gone/2.jpg"}}))
+            with mock.patch("os.startfile", create=True) as start:
+                p.open_link({"output_dir": tmp}, "orderbench://open/2026-12-15/A1_Some%20Buyer")
+                start.assert_called_once_with(job.resolve())   # the To print folder that still has files
+
     def test_check_button_replaces_the_bat_file(self):
         page = self.build(("A1", "2026-12-15T07:59:59Z", [item(1)]))
         self.assertIn("<button id=check>Check Amazon now</button>", page)
@@ -353,8 +400,8 @@ class Index(unittest.TestCase):
              "recipient": {"deliveryAddress": {"name": "Pat", "addressLine1": "1 Elm St", "city": "Newark", "stateOrRegion": "NJ", "postalCode": "07102"}}}
         h = p.ship_panel(o)
         self.assertIn("<b class=chk>Expedited</b>", h)
-        self.assertIn("<b>Pat<br>Newark, NJ 07102</b>", h)
-        self.assertNotIn("door", h)   # street and note only on the ticket
+        self.assertIn("<b>Pat<br>1 Elm St<br>Newark, NJ 07102</b>", h)   # full address, to check the label against
+        self.assertNotIn("door", h)   # delivery note only on the ticket
         self.assertIn("orders-v3/order/A1' target=_blank", h)
         t = p.ship_panel(o, ticket=True)
         self.assertIn("<b>Pat<br>1 Elm St<br>Newark, NJ 07102</b>", t)

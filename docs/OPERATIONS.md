@@ -13,9 +13,14 @@ ship-by date on tickets). Save. Columns only appear in reports generated *after*
 3. Open `C:\PhotoLab\Orders\index.html` in Chrome or Edge. Orders are grouped by ship-by day, most urgent first:
    red **LATE**, then **TODAY**, **TOMORROW** and later days. Click a day at the top to jump to it.
    - Tick **Printed** on each item as it comes off the printer, then **Packed** when the order is packed. Packed unlocks once every item is printed.
-   - Finished orders leave the **To do** list the next time the page is opened or a filter is clicked. Find them under **Finished**.
+   - Finished orders leave the **To print** list the next time the page is opened or a number at the top is clicked. Find them under **Finished**.
      **Put back to To do** on a finished order clears its ticks so it can be redone (also for shipped orders, e.g. a reprint for a lost package).
-   - Use the printer list to work one machine at a time. **Needs checking** lists orders with missing photos or details.
+   - The numbers at the top count the work left; click one to see those orders. Click a printer's number to work one machine at a time
+     (click it again to see all). **Needs checking** lists orders with a problem; **Cancelled** lists orders to set aside.
+   - **Group by: Print job** shows the same orders under printer + size + finish (e.g. all Noritsu 5x5 Matte), soonest ship-by first,
+     with the orders and prints left in each group. **Ship date** switches back. An order with two sizes gets its own group.
+   - Red **DO NOT PRINT YET** on an item means photos are missing or the count is unclear: ticking Printed asks you to confirm.
+     Orange **CHECK** means look first (low quality, retouch asked). Yellow notes are tips. The full ship-to address is on every card.
    - After importing new orders, refresh the page (F5). Ticks are kept.
    - Click an order number or picture to open its ticket; **Go back to orders** returns to the same place on the worklist.
    - **Shipping panel** (right side of each order and of each ticket): ship-by date, shipping service (red if faster than Standard - buy the matching label),
@@ -31,7 +36,7 @@ ship-by date on tickets). Save. Columns only appear in reports generated *after*
    - **New orders not imported yet**: each Amazon check (every 15 minutes with the automatic check) lists them in a yellow box at the top.
      Download a new order report and import it to get their photos and details.
    - **Cancelled orders**: every import checks Amazon. To check again before printing, press **Check Amazon now** on the worklist; the page reloads
-     itself when the check is done (and every 5 minutes anyway). The button needs Setup run once on the computer.
+     itself when the check is done (and every 5 minutes anyway). The button needs Setup run once on the computer. So does **Open folder** on a job ticket, which opens the order's folder in To print - or its original photos once that folder has been cleared (run Setup again on computers set up before this button existed).
      Orders Amazon says are **shipped** count as finished by themselves (no ticks needed).
      Cancelled orders turn red; do not print them, tick **Set aside**. A customer who only *asked* to cancel is not detected.
    - Ticks are saved **in that browser on that PC only**. Always use the same one, and do not clear its site data.

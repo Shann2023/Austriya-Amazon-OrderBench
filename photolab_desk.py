@@ -9,9 +9,10 @@ import argparse, csv, html, io, json, os, re, shutil, subprocess, sys, time, web
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, unquote, urlparse
 import requests
 
+TASK = "Austriya Amazon OrderBench - check Amazon"   # the scheduled task made by Setup
 APP_DIR = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
 CONFIG = APP_DIR / "config.json"
 DEFAULTS = {
@@ -246,30 +247,32 @@ CAT_COLS = ["sku", "product", "size", "prints_per_unit", "finish", "printer", "n
 _CAT = None
 KEY_RE = re.compile(r"size|finish|paper|matte|glossy|border|text|note|message|copies|quantity|option|frame|colou?r|crop|print", re.I)
 CSS = """
-:root{--mut:#666;--line:#ccc}*{box-sizing:border-box}
-body{font:15px/1.4 Segoe UI,Arial,sans-serif;margin:20px;color:#111;background:#fff}
-.top{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #111;padding-bottom:8px}
-.oid,.ship{font-size:22px;font-weight:700}.sub{color:var(--mut);font-size:13px}
-.item{border:2px solid #111;border-radius:8px;padding:14px;margin:14px 0;page-break-inside:avoid}
-.job{display:flex;gap:18px;align-items:baseline;flex-wrap:wrap}.qty,.size{font-size:40px;font-weight:800}
-.badge{font-size:18px;font-weight:700;padding:3px 12px;border-radius:20px;background:#111;color:#fff}
-.title{color:var(--mut);font-size:13px;margin:4px 0 10px}
-.imgs{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start;margin-top:8px}
-figure{margin:0}figure img{display:block;max-height:340px;max-width:100%;border:1px solid #999}
-figure.main img{max-height:380px;border:6px solid #e67700}figure.main b{background:#e67700;color:#fff;padding:1px 6px}.many figure:not(.main) img{max-height:150px}figcaption{font-size:12px;margin-top:3px}
-.how{font-size:15px;margin:2px 0 6px}.note{background:#fff3b0;border:1px solid #d4a800;padding:6px 8px;border-radius:6px;margin-top:6px;font-weight:600}
+:root{--mut:#5b6470;--line:#d0d4da}*{box-sizing:border-box}
+body{font:15px/1.4 Segoe UI,Arial,sans-serif;margin:20px;color:#111;background:#f3f4f6}
+body.tk{max-width:1100px;margin:0 auto;padding:16px}
+.top,.item,.shipinfo{background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 1px 3px #0000000f}
+.top{display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding:12px 16px}.top>div:first-child{margin-right:auto}
+.oid{font-size:20px;font-weight:700}.ship{font-size:18px;font-weight:700}.sub{color:var(--mut);font-size:13px}
+.item{padding:14px 16px;margin:14px 0;page-break-inside:avoid}
+.job{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.n{font-size:22px;font-weight:800;line-height:1.2}.item .n{font-size:26px}
+.badge{font-size:15px;font-weight:700;padding:3px 12px;border-radius:20px;background:#111;color:#fff}.badge.s{font-size:13px;padding:1px 8px}
+.how{color:var(--mut);font-size:14px;margin:4px 0 8px}.how b{color:#111}.chk{color:#b00020;font-weight:700}
+.blk,.wrn,.tip{display:block;width:fit-content;padding:4px 10px;border-radius:6px;margin:5px 0;border-left:5px solid}
+.blk{background:#b00020;border-color:#70000f;color:#fff;font-weight:700}.wrn{background:#fff1dc;border-color:#d48a00;font-weight:600}.tip{background:#fff9d6;border-color:#d4b800}
 .warn{background:#fde8e8;border:1px solid #c00;padding:8px;border-radius:6px;margin:8px 0}
-details{margin-top:10px;font-size:13px}table{border-collapse:collapse;width:100%}
+.imgs{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start;margin-top:12px}
+figure{margin:0;background:#eef0f3;border-radius:8px;padding:6px;text-align:center}figure img{display:block;max-height:300px;max-width:100%;border-radius:4px;margin:0 auto}
+figure.main{background:#e67700;color:#fff}figure.main img{max-height:320px;background:#fff}.many figure:not(.main) img{max-height:150px}figcaption{font-size:13px;margin-top:4px}
+details{margin-top:12px;font-size:13px}summary{cursor:pointer;color:var(--mut)}table{border-collapse:collapse;width:100%}
 td{border-bottom:1px solid #eee;padding:3px 8px;vertical-align:top}td:first-child{color:var(--mut);width:35%}
-table.q{font-size:15px}table.q td{border-color:var(--line);padding:5px 8px}table.q td:first-child{color:#111}
-.badge.s{font-size:13px;padding:1px 8px}
-a{color:#06c}.back{position:sticky;top:8px;z-index:1;display:inline-block;background:#111;color:#fff;font-weight:700;font-size:16px;text-decoration:none;padding:10px 16px;border-radius:6px;margin-bottom:12px}.back:hover{background:#444}
-.sc{display:inline-block;background:#0b5cad;color:#fff;font-weight:700;font-size:15px;text-decoration:none;padding:9px 14px;border-radius:6px;white-space:nowrap}.sc:hover{background:#084a8c}
-.cancel{background:#b00020;color:#fff;font-weight:800;font-size:20px;padding:8px 12px;border-radius:6px;margin:10px 0}
-.cols{display:grid;grid-template-columns:1fr 220px;gap:16px;align-items:start}.shipinfo{position:sticky;top:64px;border:2px solid #111;border-radius:8px;padding:12px;margin-top:14px;display:flex;flex-direction:column;gap:8px}
-.shipinfo div{font-size:15px}.shipinfo b{font-size:17px}.shipinfo .sub{font-size:13px}.shipinfo .chk{color:#b00020}.shipinfo .tip{background:#fff3b0;padding:6px;border-radius:4px}.lbl{background:#e67700;text-align:center}.lbl:hover{background:#b35c00}
+table.q{font-size:15px;max-width:560px;margin-top:10px}table.q td{border-color:#e3e6ea;padding:5px 8px 5px 0}
+a{color:#06c}.back{display:inline-block;background:#111;color:#fff;font-weight:700;text-decoration:none;padding:8px 14px;border-radius:6px;margin-bottom:12px}.back:hover{background:#444}
+.sc{display:inline-block;background:#0b5cad;color:#fff;font-weight:700;font-size:14px;text-decoration:none;padding:8px 12px;border-radius:6px;white-space:nowrap}.sc:hover{background:#084a8c}.dir{background:#fff;color:#111;border:1px solid #9aa1ab;padding:7px 12px}.dir:hover{background:#eef0f3}
+.cancel{background:#b00020;color:#fff;font-weight:800;font-size:20px;padding:8px 14px;border-radius:8px;margin:12px 0 0}
+.cols{display:grid;grid-template-columns:1fr 240px;gap:16px;align-items:start}.shipinfo{position:sticky;top:12px;padding:12px 14px;margin-top:14px;display:flex;flex-direction:column;gap:8px}
+.shipinfo div{font-size:15px}.shipinfo b{font-size:16px}.shipinfo .sub{font-size:12px}.shipinfo .tip{width:auto}.lbl{background:#e67700;text-align:center}.lbl:hover{background:#b35c00}
 @media(max-width:800px){.cols{grid-template-columns:1fr}.shipinfo{position:static}}
-@media print{body{margin:8mm}.sc,.back,details{display:none}a{color:#000;text-decoration:none}}
+@media print{body,body.tk{background:#fff;padding:0;margin:8mm}.top,.item,.shipinfo{box-shadow:none}.sc,.back,details{display:none}a{color:#000;text-decoration:none}}
 """
 
 
@@ -468,13 +471,9 @@ def job_line(it):
                     "%d photo%s x %d cop%s%s" % (photos, "" if photos == 1 else "s", min(each), "y" if each == {1} else "ies", " each" if photos > 1 else ""))
         if split:
             notes.append("<b>%s</b>" % split)
-    if info["finish"]:
-        notes.append("Finish: <b>%s</b>" % html.escape(info["finish"]))
     if photos and not split:
         notes.append("%d photo file%s uploaded" % (photos, "" if photos == 1 else "s"))
     how = " &nbsp;|&nbsp; ".join(notes)
-    if info["note"]:
-        how += "<div class=note>%s</div>" % html.escape(info["note"])
     return {"count": count, "sz": "%g x %g in" % size if size else "see title", "printer": info["printer"], "how": how,
             "total": total, "unit": unit, "copies": copies, "split": split}
 
@@ -502,7 +501,7 @@ def clean_rows(details):
         if (label, v) in seen:
             continue
         seen.add((label, v))
-        ok = len(v) <= 80 and "http" not in v and KEY_RE.search(k) and len(key) < 8
+        ok = len(v) <= 80 and "http" not in v and (label[:1].isupper() or label == "text") and KEY_RE.search(label) and len(key) < 8
         (key if ok else rest).append((label, v))
     return key, rest
 
@@ -677,17 +676,52 @@ def crop_tip(it):
     return "Crop like the preview."
 
 
+def headline(it, missing="finish: see ticket"):
+    """'10 prints · 4 x 6 in · Glossy' for the card and the ticket. Magnets have no finish."""
+    pi, fin = job_line(it), finish_of(it)
+    parts = [html.escape(pi["count"]), html.escape(pi["sz"])]
+    if not product_info(it["title"], it["sku"])["magnet"]:
+        parts.append(html.escape(fin) if fin else "<span class=chk>%s</span>" % missing)
+    return " &middot; ".join(parts)
+
+
+def item_notes(it, folder, ticket=False):
+    """(block reasons, html). Three levels: block = do not print yet, warn = look before printing, tip = how to print it."""
+    e, pi, info, low = html.escape, job_line(it), product_info(it["title"], it["sku"]), low_quality(it, folder)
+    photos, sure = split_images(it)[1:]
+    block, warn = [], []
+    if pi["split"].startswith("CHECK"):
+        block.append(pi["split"][7:] + " - the copies per photo are not clear")
+    if pi["total"] is None:   # show what the customer picked so the operator can work it out
+        n = len(photos)
+        block.append("%s - the number of prints was not found" % (
+            "%d photo%s uploaded" % (n, "" if n == 1 else "s") if sure else "%d images, preview not told apart from the photos" % n))
+    if it["warning"] or not it["images"]:
+        block.append((it["warning"] or "No photo was found for this item.") if ticket else "photo or details missing - open the ticket")
+    if low:
+        warn.append(low_quality_text(low))
+    if any(crop is None for _, crop in mini_cells(it, folder)):
+        warn.append("Amazon gave no usable crop, so the middle of each photo was used - compare the sheets with the preview")
+    warn += ["%s: %s" % (k, v) for k, v in options(it) if re.search("enhance|restor", k, re.I) and not re.match(r"no\b", v, re.I)]
+    if info["note"].startswith("CHECK"):
+        warn.append(info["note"])
+    tips = ["Print the ready 4x6 sheets in To print (four 2x3 on each), then cut." if mini_cells(it, folder) else crop_tip(it)] \
+        + ([] if info["note"].startswith("CHECK") else [info["note"]])
+    return block, ("".join("<div class=blk>DO NOT PRINT YET: %s</div>" % e(x) for x in block) + "".join("<div class=wrn>CHECK: %s</div>" % e(x) for x in warn)
+                   + "".join("<div><span class=tip>%s</span></div>" % e(x) for x in tips if x))
+
+
 def ship_panel(order, status="", ticket=False):
-    """Right-hand shipping panel. The ticket also keeps the full address and delivery note: Seller Central hides the street address
-    some time after shipping, and a lost package may need to be reprinted and sent again."""
+    """Right-hand shipping panel with the full address, so the label can be checked against it. The ticket also keeps the delivery
+    note. Seller Central hides the street address some time after shipping, and a lost package may need to be reprinted and resent."""
     e, s = html.escape, order.get("shipping") or {}
     a = (order.get("recipient") or {}).get("deliveryAddress") or {}
     level = s.get("level") or s.get("service") or ""   # "Expedited" reads better than the service name "Exp US D2D Dom"
     fast = level and not re.search("standard|free economy", level, re.I)   # anything faster needs the matching label
     deliver = ship_by({"fulfillment": {"shipByWindow": {"latestDateTime": s.get("deliverBy", "")}}})[0]   # same Pacific-time date logic
-    place = ", ".join(filter(None, [a.get("city"), " ".join(filter(None, [a.get("stateOrRegion"), a.get("postalCode")]))]))
+    place = ", ".join(filter(None, [a.get("city"), " ".join(filter(None, [a.get("stateOrRegion"), (a.get("postalCode") or "").replace("-", "\u2011")]))]))   # non-breaking hyphen keeps ZIP+4 on one line
     where = [a.get("name"), a.get("addressLine1"), a.get("addressLine2"), a.get("addressLine3"), place,
-             a.get("countryCode") if a.get("countryCode") not in (None, "", "US") else ""] if ticket else [a.get("name"), place]
+             a.get("countryCode") if a.get("countryCode") not in (None, "", "US") else ""]
     rows = [("Ship by", ship_by(order)[0]), ("Service", level), ("Deliver by", deliver), ("Ship to", "<br>".join(e(x) for x in where if x))]
     out = "".join("<div><span class=sub>%s</span><br><b%s>%s</b></div>" % (k, " class=chk" if k == "Service" and fast else "", v if k == "Ship to" else e(v))
                   for k, v in rows if v)
@@ -706,47 +740,42 @@ def seller_central(oid):
 def ticket_html(order, items, folder, status=""):
     e = html.escape
     sb, _ = ship_by(order)
-    out = ["<!doctype html><meta charset=utf-8><title>%s</title><style>%s</style>" % (e(order["orderId"]), CSS),
+    out = ["<!doctype html><meta charset=utf-8><title>%s</title><style>%s</style><body class=tk>" % (e(order["orderId"]), CSS),
            # going back in history keeps the operator's place and filter; the link covers a ticket opened on its own
            "<a class=back href='../../index.html' onclick='if(history.length>1){history.back();return false}'>&#8592; Go back to orders</a>"
-           "<div class=top><div><div class=oid>Order %s</div><div class=sub>Placed %s%s</div></div>%s<div class=ship>%s</div></div>%s"
-           % (e(order["orderId"]), e((order.get("createdTime") or "")[:10]), " &middot; <b>%d items</b>" % len(items) if len(items) > 1 else "", seller_central(order["orderId"]),
-              ("Ship by " + e(sb)) if sb else "", "<div class=cancel>CANCELLED ON AMAZON - DO NOT PRINT</div>" if status == "CANCELLED" else "") + "<div class=cols><div>"]
+           "<div class=top><div><div class=oid>Order %s</div><div class=sub>Placed %s%s</div></div><div class=ship>%s</div>%s%s</div>%s"
+           % (e(order["orderId"]), e((order.get("createdTime") or "")[:10]), " &middot; <b>%d items</b>" % len(items) if len(items) > 1 else "",
+              ("Ship by " + e(sb)) if sb else "",
+              # Windows opens the folder through the orderbench: link (made by Setup); a page cannot open Explorer itself
+              "<a class='sc dir' href='orderbench://open/%s/%s' title='Opens this order&#39;s folder in To print (the original photos once that is cleared). If nothing happens, run Setup once on this computer.'>Open folder</a>"
+              % (quote(folder.parent.name), quote(folder.name)), seller_central(order["orderId"]),
+              "<div class=cancel>CANCELLED ON AMAZON - DO NOT PRINT</div>" if status == "CANCELLED" else "") + "<div class=cols><div>"]
     for it in items:
-        pi = job_line(it)
+        pi, low = job_line(it), low_quality(it, folder)
         label = "<div class=sub><b>Item %d of %d</b></div>" % (it["n"], len(items)) if len(items) > 1 else ""
-        out.append("<div class=item>%s<div class=job><span class=qty>%s</span><span class=size>%s</span>"
-                   "<span class=badge>%s</span></div><div class=how>%s</div><div class=title>%s<br>SKU %s</div>"
-                   % (label, e(pi["count"]), e(pi["sz"]), e(pi["printer"]), pi["how"], e(it["title"]), e(it["sku"])))
-        if it["warning"]:
-            out.append("<div class=warn>%s</div>" % e(it["warning"]))
-        low = low_quality(it, folder)
-        if low:
-            out.append("<div class=warn><b>%s</b></div>" % e(low_quality_text(low)))
+        out.append("<div class=item>%s<div class=job><span class=n>%s</span><span class=badge>%s</span></div><div class=how>%s</div>%s"
+                   % (label, headline(it, "finish not found - check the choices below"), e(pi["printer"]), pi["how"], item_notes(it, folder, ticket=True)[1]))
         key, rest = clean_rows(it["details"])
         opts = options(it)
         key = opts + [r for r in key if r[1] not in {v for _, v in opts}]
         if key:
             out.append("<table class=q>" + "".join("<tr><td>%s</td><td><b>%s</b></td></tr>" % (e(k), e(v)) for k, v in key) + "</table>")
         prev, photos, sure = split_images(it)
-        imgs = [(p, True) for p in prev] + [(p, False) for p in photos]
-        if crop_tip(it):
-            out.append("<div class=note>%s</div>" % e(crop_tip(it)))
-        if imgs:
-            out.append("<div class='imgs%s'>" % (" many" if len(imgs) > 4 else "") + "".join(
-                "<figure%s><a href='%s'><img src='%s'></a><figcaption><b>%s</b> &middot; %s</figcaption></figure>"
-                % (" class=main" if is_prev else "", e(p), e(p),
-                   "PREVIEW - not a photo to print" if is_prev else "Customer photo" if sure else "Image", e(p.split("/")[-1])) for p, is_prev in imgs) + "</div>")
-        if rest:
-            out.append("<details><summary>All customization data (%d fields)</summary><table>%s</table></details>" % (
-                len(rest), "".join("<tr><td>%s</td><td>%s</td></tr>" % (e(k), e(v)) for k, v in rest)))
-        out.append("</div>")
+        figs = ["<figure class=main><a href='%s'><img src='%s' alt=Preview></a><figcaption><b>PREVIEW</b> - not a photo to print</figcaption></figure>" % (e(p), e(p)) for p in prev]
+        for i, p in enumerate(photos, 1):   # "Photo 3" matches "photo 3 of 8" in the To print file name; the full name is the tooltip
+            cap = "<b>%s %d</b>" % ("Photo" if sure else "Image", i) + (" &middot; <b>x%d</b>" % pi["copies"][p] if p in pi["copies"] else "") \
+                + (" &middot; <b class=chk>%d dpi</b>" % low[p] if p in low else "")
+            figs.append("<figure><a href='%s' title='%s'><img src='%s' alt='Photo %d'></a><figcaption>%s</figcaption></figure>" % (e(p), e(p.split("/")[-1]), e(p), i, cap))
+        if figs:
+            out.append("<div class='imgs%s'>%s</div>" % (" many" if len(figs) > 4 else "", "".join(figs)))
+        out.append("<details><summary>Product details and all customization data</summary><p>%s<br>SKU %s</p><table>%s</table></details></div>" % (
+            e(it["title"]), e(it["sku"]), "".join("<tr><td>%s</td><td>%s</td></tr>" % (e(k), e(v)) for k, v in rest)))
     sheets = mini_sheets(items, folder)
     if sheets:
-        out.append("<div class=item><div class=sub><b>4x6 sheets to print - cut each into four 2x3 prints</b></div>%s%s<div class='imgs many'>%s</div></div>" % (
-            "<div class=warn><b>Amazon did not give a usable crop for some photos, so the middle of the photo was used. Compare with the preview.</b></div>"
-            if any(crop is None for _, cells in sheets.values() for _, crop in cells) else "<div class=note>Cropped the way the customer set it. Compare with the preview.</div>",
-            "<div class=note>%s</div>" % e(bars_tip(folder)) if bars_tip(folder) else "",
+        out.append("<div class=item><div class=job><span class=n>4x6 sheets to print</span></div><div class=how>Cut each sheet into four 2x3 prints.</div>%s%s<div class='imgs many'>%s</div></div>" % (
+            "<div class=wrn>CHECK: Amazon did not give a usable crop for some photos, so the middle of the photo was used. Compare with the preview.</div>"
+            if any(crop is None for _, cells in sheets.values() for _, crop in cells) else "<div><span class=tip>Cropped the way the customer set it. Compare with the preview.</span></div>",
+            "<div><span class=tip>%s</span></div>" % e(bars_tip(folder)) if bars_tip(folder) else "",
             "".join("<figure><a href='%s'><img src='%s'></a><figcaption>%s</figcaption></figure>" % (e(s), e(s), e(Path(s).stem)) for s in sheets if (folder / s).exists())))
     out.append("</div>%s</div>" % ship_panel(order, status, ticket=True))
     return "".join(out)
@@ -756,40 +785,49 @@ FINISH_RE = re.compile(r"pearl(?:escent)?|lust(?:er|re)|satin|gloss(?:y)?|matte?
 
 INDEX_CSS = """
 body{margin:0;background:#f3f4f6}main{max-width:1100px;margin:0 auto;padding:0 16px 60px}
-.bar{position:sticky;top:0;z-index:2;background:#fff;border-bottom:1px solid #bbb;padding:10px 16px}
+.bar{position:sticky;top:0;z-index:2;background:#fff;border-bottom:1px solid #d0d4da;box-shadow:0 1px 4px #0000001a;padding:10px 16px}
 .bar>div{max-width:1068px;margin:0 auto 8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}.bar>div:last-child{margin-bottom:0}
-h1{font-size:22px;margin:0 auto 0 0}.left{font-size:17px}
-button,select,input[type=search]{font:inherit;padding:6px 12px;border:1px solid #888;border-radius:6px;background:#fff;color:#111}
-button{cursor:pointer}button.on{background:#111;color:#fff}input[type=search]{flex:1;min-width:180px}
-#days a{padding:4px 12px;border:1px solid #888;border-radius:20px;color:#111;text-decoration:none;background:#fff}
+h1{font-size:22px;margin:0 auto 0 0}
+button,input[type=search]{font:inherit;padding:6px 12px;border:1px solid #9aa1ab;border-radius:6px;background:#fff;color:#111}
+button{cursor:pointer}button:hover{background:#eef0f3}button.on,button.on:hover{background:#111;border-color:#111;color:#fff}input[type=search]{width:340px}
+.tile{display:flex;flex-direction:column;align-items:flex-start;min-width:112px;padding:6px 14px 7px;border-radius:8px;font-size:13px;line-height:1.3}
+.tile b{font-size:26px;line-height:1.15}.tile small{color:#555;min-height:1.3em}.tile[data-p]{border-left:5px solid #111}
+.tile.hot{border-color:#d48a00;background:#fff1dc}.tile.bad{border-color:#b00020;background:#fde8e8}.tile.on small{color:#ddd}
+#days a{padding:3px 12px;border:1px solid #9aa1ab;border-radius:20px;color:#111;text-decoration:none;background:#fff;font-size:14px}
 #days a.late{background:#b00020;border-color:#b00020;color:#fff}#days a.today{background:#111;border-color:#111;color:#fff}
-.day{scroll-margin-top:170px}.day h2{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;font-size:22px;margin:26px 0 8px}
-.day.late .when{color:#b00020}.prog{font-size:15px;font-weight:400;color:#444}
-.order{background:#fff;border:1px solid #bbb;border-left:8px solid #888;border-radius:8px;margin:0 0 12px;padding:10px 14px;break-inside:avoid}
-.order.part{border-left-color:#d48a00}.order.ready{border-left-color:#06c}.order.gone{border-left-color:#b00020}.order[data-gone='1'] .it{opacity:.45}.order[data-gone='1'] .it label,.order[data-shipped='1'] label{visibility:hidden}.order[data-shipped='1'] .it{opacity:.45}.order.done{border-left-color:#1a7f37;background:#eef8f0}
-.when:empty{display:none}.head{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.who{font-size:17px;font-weight:700}.head .st{margin-left:auto;font-weight:700}
-.it{display:grid;grid-template-columns:170px 1fr auto auto;gap:14px;align-items:center;border-top:1px solid #ddd;padding:8px 0;margin-top:8px}
-.split{font-size:18px;font-weight:700;color:#0b5cad}.strip{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
-.strip a{text-align:center;color:#111;text-decoration:none}.it .strip img{display:block;width:72px;height:72px}.it.ok .what{opacity:.5}.it img,.noimg{width:170px;height:150px;object-fit:contain;border:1px solid #999;background:#fff;font-size:12px}
-.pic{text-decoration:none;text-align:center}.pic img{display:block}.pic.prev{border:5px solid #e67700;background:#e67700;color:#fff;border-radius:6px}
-.pic.prev img{width:100%;border:0}.noimg{display:flex;align-items:center;justify-content:center;text-align:center;color:#b00020}
-.n{font-size:22px;font-weight:800}.chk{color:#b00020;font-weight:700}.tip{background:#fff3b0;padding:2px 6px;border-radius:4px}
-label.t{display:flex;gap:8px;align-items:center;font-weight:600;cursor:pointer;padding:8px 12px;border:1px solid #888;border-radius:6px;background:#fff}
-label.t input{width:22px;height:22px;accent-color:#1a7f37}label.t:has(:disabled){opacity:.45;cursor:default}
-.cols{display:grid;grid-template-columns:1fr 210px;gap:14px}.shipinfo{position:static;border:0;border-radius:0;border-left:1px solid #ddd;padding:8px 0 4px 14px;margin-top:8px;display:flex;flex-direction:column;gap:8px;font-size:15px}
+.day{scroll-margin-top:190px}.day h2{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;font-size:20px;margin:28px 0 10px}
+.day.late .when{color:#b00020}.when:empty{display:none}.prog{font-size:14px;font-weight:400;color:#555}
+.order{background:#fff;border:1px solid #d0d4da;border-left:6px solid #9aa1ab;border-radius:10px;box-shadow:0 1px 3px #0000000f;margin:0 0 14px;padding:12px 16px;break-inside:avoid}
+.order.part{border-left-color:#d48a00}.order.ready{border-left-color:#06c}.order.gone{border-left-color:#b00020}.order.done{border-left-color:#1a7f37;background:#f3faf4}
+.order[data-gone='1'] .it,.order[data-shipped='1'] .it{opacity:.45}.order[data-gone='1'] .it label,.order[data-shipped='1'] label{visibility:hidden}
+.head{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.who{font-size:18px;font-weight:700}.head .sc,.head button{font-size:13px;padding:7px 11px}
+.due{font-weight:700}.due.late{color:#b00020}.st{margin-left:auto;font-size:13px;font-weight:700;padding:3px 12px;border-radius:20px;background:#e5e7ea}
+.order.part .st{background:#d48a00;color:#fff}.order.ready .st{background:#06c;color:#fff}.order.gone .st{background:#b00020;color:#fff}.order.done .st{background:#1a7f37;color:#fff}
+.it{display:grid;grid-template-columns:150px 1fr auto auto;gap:16px;align-items:start;border-top:1px solid #e3e6ea;padding-top:12px;margin-top:12px}
+.it.ok .what{opacity:.5}.it img,.noimg{width:150px;height:150px;object-fit:contain;background:#eef0f3;border-radius:6px;font-size:12px}
+.pic{text-decoration:none;text-align:center}.pic img{display:block}.pic.prev{border:3px solid #e67700;background:#e67700;color:#fff;border-radius:8px;font-size:12px}
+.pic.prev img{width:100%;background:#fff;border-radius:5px 5px 0 0}.noimg{display:flex;align-items:center;justify-content:center;text-align:center;color:#b00020}
+.split{font-size:16px;font-weight:700;color:#0b5cad;margin:2px 0 4px}
+.strip{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.strip a{text-align:center;color:#111;text-decoration:none;font-size:13px}.it .strip img{display:block;width:88px;height:88px}
+details.sub{margin-top:6px}details.sub summary{cursor:pointer}.it>.badge{margin-top:6px}
+label.t{display:flex;gap:8px;align-items:center;font-weight:600;cursor:pointer;padding:7px 12px;border:1px solid #9aa1ab;border-radius:6px;background:#fff}
+label.t:hover{background:#eef0f3}label.t input{width:20px;height:20px;accent-color:#1a7f37}label.t:has(:disabled){opacity:.45;cursor:default}
+.cols{grid-template-columns:1fr 220px}
+.shipinfo{position:static;border:0;box-shadow:none;background:#f6f7f9;border-radius:8px;margin-top:12px}
+.shipinfo div{font-size:14px}.shipinfo b{font-size:15px}.shipinfo .sub{font-size:12px}
 .lbl{background:#e67700;text-align:center}.lbl:hover{background:#b35c00}.order[data-shipped='1'] .lbl,.order[data-gone='1'] .lbl{display:none}
-.newbox{background:#fff3b0;border:2px solid #e67700;border-radius:8px;padding:10px 14px;margin:14px 0 0;font-size:16px}.newbox li{margin:6px 0}.newbox .sc{font-size:13px;padding:4px 10px}
+.newbox{background:#fff9d6;border:1px solid #d4b800;border-left:5px solid #e67700;border-radius:8px;padding:10px 14px;margin:14px 0 0;font-size:16px}.newbox li{margin:6px 0}.newbox .sc{font-size:13px;padding:4px 10px}
 [hidden]{display:none!important}
 #none{font-size:18px;text-align:center;padding:40px}#nosave{margin:12px 0}
-@media(max-width:700px){.cols{grid-template-columns:1fr}.shipinfo{border-left:0;border-top:1px solid #ddd;padding-left:0}.it{grid-template-columns:72px 1fr}.pic img,.noimg{width:72px;height:72px}.bar{position:static}}
+@media(max-width:700px){.cols{grid-template-columns:1fr}.it{grid-template-columns:72px 1fr}.pic img,.noimg{width:72px;height:72px}.bar{position:static}input[type=search]{width:100%}}
 @media print{body{background:#fff}.bar{position:static}.bar>div:not(:first-child),button{display:none}}
 """
 
 # Ticks are kept in the browser (localStorage), keyed by order number, so re-making this page never loses them.
 INDEX_JS = """
 const $$=(q,r=document)=>[...r.querySelectorAll(q)], $=(q,r=document)=>r.querySelector(q);
-const orders=$$('.order'), days=$$('.day'), filters=$$('#filters button');
-let show='todo';
+const orders=$$('.order'), days=$$('.day'), filters=$$('#filters [data-f]'), ptiles=$$('#filters [data-p]');
+orders.forEach(o=>o.home=o.parentNode);
 const get=k=>{try{return localStorage.getItem('photolab:'+k)==='1'}catch(e){return false}};
 const set=(k,v)=>{try{v?localStorage.setItem('photolab:'+k,'1'):localStorage.removeItem('photolab:'+k)}catch(e){$('#nosave').hidden=false}};
 const items=o=>$$('.it',o), box=x=>$('input',x), packed=o=>$('.packed',o);
@@ -799,6 +837,10 @@ const printed=o=>gone(o)||shipped(o)||items(o).every(i=>box(i).checked), done=o=
 const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const plural=(n,w)=>n+' '+w+(n===1?'':'s');
 
+let show='todo', pr='', view=get('view:job')?'job':'day';
+const todo=o=>!done(o)&&!gone(o);
+const is={todo,pack:o=>printed(o)&&todo(o),check:o=>!!o.dataset.check&&todo(o),gone,done:o=>done(o)&&!gone(o),all:()=>true};
+
 function load(){
   orders.forEach(o=>{
     if(get(o.dataset.id+':reopen')) delete o.dataset.shipped;   // put back after Amazon said shipped, e.g. to resend a lost package
@@ -807,14 +849,29 @@ function load(){
 function markOrder(o,on){
   items(o).forEach(i=>{box(i).checked=on;set(i.dataset.key,on)});
 }
+// "Print job" view: the same cards, moved under printer + size + finish so the same paper is printed together.
+function regroup(){
+  const job=view==='job', m={};
+  $$('[data-v]').forEach(b=>{b.classList.toggle('on',b.dataset.v===view);b.setAttribute('aria-pressed',b.dataset.v===view)});
+  $('#days').hidden=job;
+  if(job) orders.forEach(o=>(m[o.dataset.job]=m[o.dataset.job]||[]).push(o));
+  else orders.forEach(o=>o.home.append(o));
+  $('#jobs').replaceChildren(...Object.keys(m).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})).map(k=>{
+    const s=document.createElement('section'); s.className='day job';
+    s.innerHTML='<h2><span></span><span class=prog></span></h2>'; $('span',s).textContent=k;
+    s.append(...m[k].sort((a,b)=>a.dataset.due.localeCompare(b.dataset.due))); return s}));
+}
 function refresh(){
-  const now=new Date(), today=ymd(now), tomorrow=ymd(new Date(now.getFullYear(),now.getMonth(),now.getDate()+1)), left={};
+  const now=new Date(), today=ymd(now), tomorrow=ymd(new Date(now.getFullYear(),now.getMonth(),now.getDate()+1)), left={}, with_={};
   let choose=0;
   orders.forEach(o=>{
     const all=items(o), n=all.filter(i=>box(i).checked).length, p=packed(o);
     all.forEach(i=>{
       const on=box(i).checked; i.classList.toggle('ok',on);
-      if(!on&&!gone(o)&&!shipped(o)){ if(i.dataset.total) left[i.dataset.printer]=(left[i.dataset.printer]||0)+ +i.dataset.total; else choose++; }
+      if(!on&&!gone(o)&&!shipped(o)){
+        (with_[i.dataset.printer]=with_[i.dataset.printer]||new Set()).add(o);
+        if(i.dataset.total) left[i.dataset.printer]=(left[i.dataset.printer]||0)+ +i.dataset.total; else choose++;
+      }
     });
     p.disabled=!printed(o);
     if(p.disabled&&p.checked){p.checked=false;set(packKey(o),false)}
@@ -823,10 +880,18 @@ function refresh(){
     $('.st',o).textContent={done:shipped(o)?'\\u2713 Shipped on Amazon':gone(o)?'Cancelled - set aside':'\\u2713 Finished',gone:'CANCELLED',ready:'Printed - ready to pack',part:n+' of '+all.length+' items printed',new:'To print'}[s];
     $('.allp',o).hidden=gone(o)||shipped(o)||all.length<2||n===all.length;
     $('.reopen',o).hidden=!done(o);
+    const k=o.dataset.due, d=$('.due',o);   // only in the Print job view, where cards are not under their day
+    d.textContent=view==='job'&&o.dataset.duel&&todo(o)?(k<today?'LATE \u00b7 ':k===today?'TODAY \u00b7 ':'')+'Ship by '+o.dataset.duel:'';
+    d.classList.toggle('late',k<today);
+  });
+  $$('.job').forEach(s=>{
+    const os=$$('.order',s).filter(todo); let n=0;
+    os.forEach(o=>items(o).forEach(i=>{if(!box(i).checked)n+= +i.dataset.total||0}));
+    $('.prog',s).textContent=os.length?plural(os.length,'order')+' to print \u00b7 '+plural(n,'print')+' left':'nothing left to print';
   });
   const links=[];
   days.forEach(d=>{
-    const os=$$('.order',d), fin=os.filter(done).length, rest=os.length-fin, k=d.dataset.day;
+    const os=view==='job'?orders.filter(o=>o.home===d):$$('.order',d), fin=os.filter(done).length, rest=os.filter(todo).length, k=d.dataset.day;
     const when=k==='9999'?'':k<today?(rest?'LATE':'Past'):k===today?'TODAY':k===tomorrow?'TOMORROW':'';
     d.classList.toggle('late',when==='LATE');
     $('.when',d).textContent=when;
@@ -837,35 +902,51 @@ function refresh(){
     }
   });
   $('#days').replaceChildren(...links);
-  const parts=Object.keys(left).sort().map(k=>k+' '+left[k]);
-  if(choose) parts.push(plural(choose,'item')+' with no count found');
-  $('.left').textContent=parts.length?'Left to print: '+parts.join(' \\u00b7 '):'Everything is printed';
-  const c={todo:orders.filter(o=>!done(o)).length,pack:orders.filter(o=>printed(o)&&!gone(o)&&!done(o)).length,
-           check:orders.filter(o=>o.dataset.check&&!done(o)).length,done:orders.filter(done).length,all:orders.length};
-  filters.forEach(b=>{b.textContent=b.dataset.name+' ('+c[b.dataset.f]+')';b.classList.toggle('on',b.dataset.f===show);b.setAttribute('aria-pressed',b.dataset.f===show)});
+  // the top row is the dashboard: every number is counted from the cards, and a click shows those orders
+  const total=Object.values(left).reduce((a,b)=>a+b,0), n=f=>orders.filter(is[f]).length;
+  filters.forEach(b=>{
+    const f=b.dataset.f, c=f==='gone'?orders.filter(o=>gone(o)&&!done(o)).length:n(f);
+    $('b',b).textContent=f==='gone'?n(f):c;
+    $('small',b).textContent=f==='todo'?plural(total,'print')+(choose?' + '+plural(choose,'item')+' with no count':''):f==='gone'&&c?c+' to set aside':'';
+    b.classList.toggle('hot',f==='check'&&c>0);b.classList.toggle('bad',f==='gone'&&c>0);
+    b.hidden=f==='gone'&&!n(f);
+    b.classList.toggle('on',f===show&&!pr);b.setAttribute('aria-pressed',f===show&&!pr);
+  });
+  ptiles.forEach(b=>{
+    const p=b.dataset.p;
+    $('b',b).textContent=(with_[p]||new Set()).size;$('small',b).textContent=plural(left[p]||0,'print');
+    b.hidden=!with_[p]&&p!==pr;
+    b.classList.toggle('on',p===pr);b.setAttribute('aria-pressed',p===pr);
+  });
 }
 // Runs only when a filter changes, so an order does not jump off the screen the moment it is ticked.
 function filter(){
-  const words=$('#q').value.toLowerCase().split(/\\s+/).filter(Boolean), pr=$('#printer').value;
+  const words=$('#q').value.toLowerCase().split(/\\s+/).filter(Boolean);
   orders.forEach(o=>{
-    const st={todo:!done(o),pack:printed(o)&&!gone(o)&&!done(o),check:!!o.dataset.check&&!done(o),done:done(o),all:true}[show];
-    o.hidden=!(st&&words.every(w=>o.dataset.find.includes(w))&&(!pr||items(o).some(i=>i.dataset.printer===pr)));
+    o.hidden=!(is[show](o)&&words.every(w=>o.dataset.find.includes(w))&&(!pr||items(o).some(i=>i.dataset.printer===pr&&!box(i).checked)));
   });
-  days.forEach(d=>d.hidden=$$('.order',d).every(o=>o.hidden));
+  $$('.day').forEach(d=>d.hidden=$$('.order',d).every(o=>o.hidden));
   $('#none').hidden=orders.some(o=>!o.hidden);
-  try{sessionStorage.setItem(location.pathname,JSON.stringify([show,$('#q').value,$('#printer').value]))}catch(e){}
+  try{sessionStorage.setItem(location.pathname,JSON.stringify([show,$('#q').value,pr]))}catch(e){}
 }
 document.addEventListener('change',e=>{
   const t=e.target, o=t.closest('.order');
-  if(t.id==='printer') return filter();
   if(!o) return;
+  const why=t.checked&&!t.classList.contains('packed')&&t.closest('.it').dataset.block;
+  if(why&&!confirm('This item has a problem:\\n'+why+'\\n\\nMark it printed anyway?')){t.checked=false;return}
   set(t.classList.contains('packed')?packKey(o):t.closest('.it').dataset.key,t.checked);
   refresh();
 });
 document.addEventListener('click',e=>{
-  const t=e.target;
-  if(t.dataset.f){show=t.dataset.f;refresh();filter()}
-  else if(t.classList.contains('allp')){markOrder(t.closest('.order'),true);refresh()}
+  const t=e.target, b=t.closest('button');
+  if(b&&b.dataset.f){show=b.dataset.f;pr='';refresh();filter()}
+  else if(b&&b.dataset.p){pr=pr===b.dataset.p?'':b.dataset.p;show='todo';refresh();filter()}   // a printer's work still to print
+  else if(b&&b.dataset.v){view=b.dataset.v;set('view:job',view==='job');regroup();refresh();filter()}
+  else if(t.classList.contains('allp')){
+    const o=t.closest('.order'), bad=items(o).filter(i=>i.dataset.block&&!box(i).checked).length;
+    if(bad&&!confirm(plural(bad,'item')+' in this order '+(bad===1?'has':'have')+' a problem (see the red notes). Mark all printed anyway?')) return;
+    markOrder(o,true);refresh();
+  }
   else if(t.classList.contains('reopen')){
     const o=t.closest('.order');
     if(!confirm('Put order '+o.dataset.id+' back to To do? Its Printed and Packed ticks will be cleared.')) return;
@@ -874,7 +955,7 @@ document.addEventListener('click',e=>{
     refresh();
   }
   else if(t.closest('#days a')){   // the chosen day may be hidden by a filter
-    show='todo';$('#q').value='';$('#printer').value='';refresh();filter();
+    show='todo';$('#q').value='';pr='';refresh();filter();
   }
 });
 $('#q').addEventListener('input',filter);
@@ -903,8 +984,8 @@ $('#check').onclick=()=>{
 // Coming back from a ticket, or the page reloading itself, keeps the filter; a fresh open or F5 starts at To do so no order stays hidden by mistake.
 if(performance.getEntriesByType('navigation')[0]?.type==='back_forward'||sessionStorage.getItem('reload')) try{
   sessionStorage.removeItem('reload');
-  [show,$('#q').value,$('#printer').value]=JSON.parse(sessionStorage.getItem(location.pathname))}catch(e){}
-load();refresh();filter();
+  [show,$('#q').value,pr]=JSON.parse(sessionStorage.getItem(location.pathname))}catch(e){}
+load();regroup();refresh();filter();
 """
 
 
@@ -926,37 +1007,37 @@ def finish_of(it):
 def index_item(oid, rel, it, folder):
     low = low_quality(it, folder)
     e = html.escape
-    pi, info, finish = job_line(it), product_info(it["title"], it["sku"]), finish_of(it)
+    pi = job_line(it)
     prev, photos, sure = split_images(it)
     img = (prev + photos + [""])[0] if sure else ""
     ticket = "%s/job-ticket.html" % rel
     thumb = "<img loading=lazy src='%s/%s' alt='%s for item %d'>%s" % (
         rel, quote(img), "Preview" if prev else "Photo", it["n"], "<b>PREVIEW</b>" if prev else "") if img else (
         "<span class=noimg>%s</span>" % ("Preview not found" if photos else "No photo"))
-    count, uneven = pi["count"], pi["split"].startswith("CHECK")
-    split = "<div class=%s>%s</div>" % ("chk" if uneven else "split", e(pi["split"])) if pi["split"] else ""
-    if pi["total"] is None:   # show what the customer picked so the operator can work it out here
-        n = len(photos)
-        split = "<div class=chk>%s - the number of prints was not found</div>" % (
-            "%d photo%s uploaded" % (n, "" if n == 1 else "s") if sure else "%d images, preview not told apart from the photos" % n)
+    block, notes = item_notes(it, folder)
+    split = "<div class=split>%s</div>" % e(pi["split"]) if pi["split"] and not pi["split"].startswith("CHECK") else ""
+    # a count choice is already in the headline, so it only shows when the count could not be worked out
+    counted = lambda k, v: pi["total"] is not None and (COUNT_LABEL.search(k) or re.search(r"\d\s*(?:prints?|sets?|cop(?:y|ies)|magnets?|pcs|pieces)\b", v, re.I))
     split += "".join("<div>%s: <b>%s</b></div>" % (e(k), e(v)) for k, v in options(it)
-                     if not re.search("finish", k, re.I) and not re.match(r"no\b", v, re.I))
-    strip = "" if len(photos) < 2 else "<div class=strip>%s%s</div>" % ("".join(
-        "<a href='%s/%s' target=_blank><img loading=lazy src='%s/%s' alt='Photo %d'>%s</a>" % (
+                     if not re.search("finish|enhance|restor", k, re.I) and not re.match(r"no\b", v, re.I) and not counted(k, v))
+    strip = "" if not photos or (len(photos) == 1 and not prev) else "<div class=strip>%s%s</div>" % ("".join(
+        "<a href='%s/%s' target=_blank title='Open the original photo'><img loading=lazy src='%s/%s' alt='Photo %d'>%s</a>" % (
             rel, quote(p), rel, quote(p), i, ("<b>x%d</b>" % pi["copies"][p] if p in pi["copies"] else "") + (" <b class=chk>%d dpi</b>" % low[p] if p in low else "")) for i, p in enumerate(photos[:24], 1)),
         "<span>+%d more on the ticket</span>" % (len(photos) - 24) if len(photos) > 24 else "")
-    tips = "".join("<div><span class=tip>%s</span></div>" % e(x) for x in [info["note"]] if x)
-    if crop_tip(it):
-        tips = "<div><span class=tip>%s</span></div>" % e(crop_tip(it)) + tips
-    if low:
-        tips = "<div class=chk>%s</div>" % e(low_quality_text(low)) + tips
-    if it["warning"] or not it["images"]:
-        tips += "<div class=chk>CHECK: photo or details missing - open the ticket</div>"
-    return ("<div class=it data-key='%s' data-printer='%s' data-total='%s'><a class='pic%s' href='%s'>%s</a>"
-            "<div class=what><div class=n>%s &middot; %s</div>%s<div>Finish: <b>%s</b></div><div class=sub>%s</div>%s%s</div>"
+    return ("<div class=it data-key='%s' data-printer='%s' data-total='%s' data-block='%s'><a class='pic%s' href='%s'>%s</a>"
+            "<div class=what><div class=n>%s</div>%s%s%s"
+            "<details class=sub><summary>Product details</summary>%s<br>SKU %s</details></div>"
             "<span class='badge s'>%s</span><label class=t><input type=checkbox> Printed</label></div>"
-            % (e("%s:%s" % (oid, it["n"])), e(pi["printer"]), pi["total"] if pi["total"] is not None else "", " prev" if prev else "", ticket, thumb,
-               e(count), e(pi["sz"]), split, e(finish or "see ticket"), e(it["title"].split(" | ")[0][:90]), strip, tips, e(pi["printer"])))
+            % (e("%s:%s" % (oid, it["n"])), e(pi["printer"]), pi["total"] if pi["total"] is not None else "", e("; ".join(block)), " prev" if prev else "", ticket, thumb,
+               headline(it), split, notes, strip,
+               e(it["title"].split(" | ")[0]), e(it["sku"]), e(pi["printer"])))
+
+
+def job_name(it):
+    """What goes through a printer together: printer, size and finish."""
+    pi = job_line(it)
+    fin = "" if product_info(it["title"], it["sku"])["magnet"] else finish_of(it) or "finish not set"   # magnets have no finish
+    return ("%s - %s %s" % (pi["printer"], pi["sz"].replace(" x ", "x").replace(" in", ""), fin)).strip()
 
 
 def waiting_box(waiting):
@@ -991,10 +1072,12 @@ def build_index(out_file, order_files, title):
         gone = status == "CANCELLED"
         check = gone or any(needs_check(it, f.parent) for it in items)
         find = " ".join([oid, who] + ["%s %s %s" % (it["sku"], it["title"], job_line(it)["sz"].replace(" ", "")) for it in items]).lower()
-        card = ("<article class=order data-id='%s' data-gone='%s' data-shipped='%s' data-check='%s' data-find='%s'><div class=head><span class=who>%s</span>"
-                "<a href='%s/job-ticket.html'>%s</a>%s%s<span class=st></span>%s<button class=allp>Mark all items printed</button><button class=reopen>Put back to To do</button>"
+        card = ("<article class=order data-id='%s' data-gone='%s' data-shipped='%s' data-check='%s' data-find='%s' data-due='%s' data-duel='%s' data-job='%s'>"
+                "<div class=head><span class=who>%s</span>"
+                "<a href='%s/job-ticket.html'>%s</a>%s%s<span class=due></span><span class=st></span>%s<button class=allp>Mark all items printed</button><button class=reopen>Put back to To do</button>"
                 "<label class=t><input type=checkbox class=packed> %s</label></div>%s<div class=cols><div>%s</div>%s</div></article>"
-                % (e(oid), "1" if gone else "", "1" if status == "SHIPPED" else "", "1" if check else "", e(find), e(who), rel, e(oid),
+                % (e(oid), "1" if gone else "", "1" if status == "SHIPPED" else "", "1" if check else "", e(find), key or "9999", e(sb),
+                   e(" + ".join(sorted({job_name(it) for it in items}))), e(who), rel, e(oid),
                    "<span class='badge s'>%d items</span>" % len(items) if len(items) > 1 else "",
                    "", seller_central(oid),
                    "Set aside" if gone else "Packed", "<div class=cancel>CANCELLED ON AMAZON - DO NOT PRINT</div>" if gone else "",
@@ -1004,17 +1087,19 @@ def build_index(out_file, order_files, title):
             "<span class=prog></span></h2>%s</section>"
             % (k, k, e(label), e(label if k == "9999" else "Ship by " + label), "".join(c for _, c in sorted(cards)))
             for (k, label), cards in sorted(days.items())]
-    buttons = "".join("<button data-f=%s data-name='%s'>%s</button>" % (k, n, n) for k, n in (
-        ("todo", "To do"), ("pack", "Ready to pack"), ("check", "Needs checking"), ("done", "Finished"), ("all", "All")))
+    def tile(attr, name):
+        return "<button class=tile %s><b></b>%s<small></small></button>" % (attr, e(name))
+    buttons = (tile("data-f=todo", "To print") + "".join(tile("data-p='%s'" % e(p), p) for p in sorted(printers))
+               + "".join(tile("data-f=" + k, n) for k, n in (("pack", "Ready to pack"), ("check", "Needs checking"), ("gone", "Cancelled"),
+                                                            ("done", "Finished"), ("all", "All"))))
     out_file.write_text(
         "<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width'><title>%s</title><style>%s%s</style>"
-        "<div class=bar><div><h1>%s</h1><b class=left></b></div><div id=days></div><div id=filters>%s"
-        "<select id=printer aria-label=Printer><option value=''>All printers</option>%s</select>"
-        "<input type=search id=q placeholder='Search name, order number, size or SKU' aria-label=Search></div></div>"
+        "<div class=bar><div><h1>%s</h1><span class=sub>Group by</span><button data-v=day>Ship date</button><button data-v=job>Print job</button>"
+        "<input type=search id=q placeholder='Search name, order number, size or SKU' aria-label=Search></div>"
+        "<div id=filters>%s</div><div id=days></div></div>"
         "<main>%s<p class=%s>%s</p><div id=nosave class=warn hidden>This browser is not saving your ticks. Open the page in Chrome or Edge, not in a private window.</div>"
-        "%s<p id=none hidden>No orders here.</p></main><script>%s</script>"
-        % (e(title), CSS, INDEX_CSS, e(title), buttons,
-           "".join("<option>%s</option>" % e(p) for p in sorted(printers)), waiting_box(amazon.get("waiting")), "sub" if amazon.get("checked") else "warn",
+        "%s<div id=jobs></div><p id=none hidden>No orders here.</p></main><script>%s</script>"
+        % (e(title), CSS, INDEX_CSS, e(title), buttons, waiting_box(amazon.get("waiting")), "sub" if amazon.get("checked") else "warn",
            ("Amazon last checked: <b id=checked data-at=%d>%s</b>." % (time.time() * 1000, e(amazon["checked"])) if amazon.get("checked")
             else "Cancelled orders have not been checked<b id=checked data-at=%d></b>. Look in Seller Central before printing." % (time.time() * 1000))
            + " <button id=check>Check Amazon now</button> <span id=checkmsg></span>",
@@ -1419,8 +1504,7 @@ def run_once(cfg, demo=False, force=False):
             "Download an order report in Seller Central and drag it onto import_report.bat instead.")
 
 
-TASK = "Austriya Amazon OrderBench - check Amazon"
-# Desktop icons, the 15-minute check and the orderbench: link behind the worklist's "Check Amazon now" button. Values come in through environment variables, so paths with spaces or quotes are safe.
+# Desktop icons, the 15-minute check and the orderbench: link behind the "Check Amazon now" and "Open folder" buttons. Values come in through environment variables, so paths with spaces or quotes are safe.
 SETUP_PS = r"""
 $sh = New-Object -ComObject WScript.Shell; $desk = [Environment]::GetFolderPath('Desktop')
 foreach ($x in @(@('Austriya Amazon OrderBench - drop report here', $env:PL_DROP), @('Orders to print', $env:PL_INDEX))) {
@@ -1431,7 +1515,7 @@ $s = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -
 Register-ScheduledTask -TaskName $env:PL_TASK -Action $a -Trigger $t -Settings $s -Force | Out-Null
 $k = 'HKCU:\Software\Classes\orderbench'; New-Item -Force "$k\shell\open\command" | Out-Null
 Set-ItemProperty $k '(default)' 'URL:Austriya Amazon OrderBench'; Set-ItemProperty $k 'URL Protocol' ''
-Set-ItemProperty "$k\shell\open\command" '(default)' ('conhost.exe --headless schtasks.exe /run /tn "' + $env:PL_TASK + '"')
+Set-ItemProperty "$k\shell\open\command" '(default)' ($env:PL_LINK + ' --link "%1"')
 """
 
 
@@ -1454,9 +1538,11 @@ def setup(cfg):
     CONFIG.write_text(json.dumps(saved, indent=2), encoding="utf-8")
     if getattr(sys, "frozen", False):   # the app: conhost --headless runs it with no window popping up
         run, args, drop = "conhost.exe", '--headless "%s" --check' % sys.executable, sys.executable
+        link = 'conhost.exe --headless "%s"' % sys.executable
     else:
         run, args, drop = str(Path(sys.executable).with_name("pythonw.exe")), "photolab_desk.py --check", str(APP_DIR / "import_report.bat")
-    env = dict(os.environ, PL_DROP=drop, PL_INDEX=str(root / "index.html"), PL_DIR=str(APP_DIR), PL_RUN=run, PL_ARGS=args, PL_TASK=TASK)
+        link = '"%s" "%s"' % (run, APP_DIR / "photolab_desk.py")
+    env = dict(os.environ, PL_DROP=drop, PL_INDEX=str(root / "index.html"), PL_DIR=str(APP_DIR), PL_RUN=run, PL_ARGS=args, PL_TASK=TASK, PL_LINK=link)
     subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", SETUP_PS], env=env, check=True)
     log(f"Setup done: orders go to {root}; desktop icons added; Amazon is checked every 15 minutes.")
     if not saved.get("refresh_token"):
@@ -1472,6 +1558,27 @@ def finish(cfg):
         input("\nDone. Press Enter to close this window.")
 
 
+def open_link(cfg, url):
+    """What a page asked for through the orderbench: link. Any web page could call this link, so it can only start the
+    Amazon check or open a saved order's folders - nothing else."""
+    import os, subprocess
+    u = urlparse(url)
+    if u.netloc == "check":
+        return subprocess.run(["schtasks", "/run", "/tn", TASK], creationflags=0x08000000)   # no console window
+    if u.netloc == "open":
+        for root in (Path(cfg["output_dir"]).resolve(), (APP_DIR / "Demo_Orders").resolve()):
+            f = (root / unquote(u.path).strip("/")).resolve()
+            if root in f.parents and (f / "order.json").exists():
+                # the order's folders in "To print" (one per size and finish); once those are printed and cleared away, the originals
+                oid = json.loads((f / "order.json").read_text(encoding="utf-8")).get("order", {}).get("orderId")
+                placed = json.loads((root / "to_print.json").read_text(encoding="utf-8")) if (root / "to_print.json").exists() else {}
+                jobs = sorted({(root / "To print" / rel).parent for rel in placed.get(oid, {}).values() if (root / "To print" / rel).exists()})
+                for d in jobs or [f]:
+                    os.startfile(d)
+                return
+    log("Ignored link: %s" % url[:80])
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--once", action="store_true")
@@ -1481,6 +1588,7 @@ def main():
     ap.add_argument("--rebuild", action="store_true", help="re-make tickets and indexes from saved orders")
     ap.add_argument("--check", action="store_true", help="ask Amazon which saved orders were cancelled or shipped")
     ap.add_argument("--report", metavar="FILE_OR_FOLDER", help="import a Seller Central order report")
+    ap.add_argument("--link", metavar="URL", help="run an orderbench: link clicked on a page (check Amazon, open an order folder)")
     ap.add_argument("--probe", metavar="ORDER_ID", help="print the structure Amazon returns for one order")
     ap.add_argument("--inspect", metavar="ORDER_ID", help="show the layout of a saved order's choices with personal text hidden")
     ap.add_argument("--setup", action="store_true", help="one-time setup: orders folder, desktop icons, 15-minute Amazon check")
@@ -1493,6 +1601,8 @@ def main():
         root.mkdir(parents=True, exist_ok=True)
         (root / "amazon_status.json").write_text(json.dumps({"checked": "demo", "orders": {"DEMO-004": "CANCELLED"}}), encoding="utf-8")
         return run_once(cfg, demo=True, force=True)
+    if a.link:
+        return open_link(cfg, a.link)
     if a.rebuild:
         return rebuild(cfg)
     if a.check:
