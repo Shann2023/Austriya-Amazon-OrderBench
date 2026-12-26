@@ -82,5 +82,6 @@ folder - never the program folder (it holds `config.json`). Old orders are kept 
 check how long Amazon's Data Protection Policy allows buyer data to be kept and set `retention_days` to match.
 
 ## Working with Claude Code
-See [CLAUDE.md](CLAUDE.md) (instructions) and [docs/HANDOVER.md](docs/HANDOVER.md) (status and what is verified).
+See [AGENTS.md](AGENTS.md) first (full onboarding for an AI assistant: tools, install, Amazon keys, rules), then
+[CLAUDE.md](CLAUDE.md) (instructions) and [docs/HANDOVER.md](docs/HANDOVER.md) (status and what is verified).
 Permissions are enforced by `.claude/settings.json`.
