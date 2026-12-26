@@ -816,7 +816,7 @@ label.t:hover{background:#eef0f3}label.t input{width:20px;height:20px;accent-col
 .shipinfo{position:static;border:0;box-shadow:none;background:#f6f7f9;border-radius:8px;margin-top:12px}
 .shipinfo div{font-size:14px}.shipinfo b{font-size:15px}.shipinfo .sub{font-size:12px}
 .lbl{background:#e67700;text-align:center}.lbl:hover{background:#b35c00}.order[data-shipped='1'] .lbl,.order[data-gone='1'] .lbl{display:none}
-.newbox{background:#fff9d6;border:1px solid #d4b800;border-left:5px solid #e67700;border-radius:8px;padding:10px 14px;margin:14px 0 0;font-size:16px}.newbox li{margin:6px 0}.newbox .sc{font-size:13px;padding:4px 10px}
+.newbox{background:#fff9d6;border:1px solid #d4b800;border-left:5px solid #e67700;border-radius:8px;padding:10px 14px;margin:14px 0 0;font-size:16px}.newbox li{margin:6px 0}.newbox .sc,.rep{font-size:13px;padding:5px 10px}
 [hidden]{display:none!important}
 #none{font-size:18px;text-align:center;padding:40px}#nosave{margin:12px 0}
 @media(max-width:700px){.cols{grid-template-columns:1fr}.it{grid-template-columns:72px 1fr}.pic img,.noimg{width:72px;height:72px}.bar{position:static}input[type=search]{width:100%}}
@@ -1102,7 +1102,10 @@ def build_index(out_file, order_files, title):
         % (e(title), CSS, INDEX_CSS, e(title), buttons, waiting_box(amazon.get("waiting")), "sub" if amazon.get("checked") else "warn",
            ("Amazon last checked: <b id=checked data-at=%d>%s</b>." % (time.time() * 1000, e(amazon["checked"])) if amazon.get("checked")
             else "Cancelled orders have not been checked<b id=checked data-at=%d></b>. Look in Seller Central before printing." % (time.time() * 1000))
-           + " <button id=check>Check Amazon now</button> <span id=checkmsg></span>",
+           + " <button id=check>Check Amazon now</button>"
+           # the report page in Seller Central: where the operator downloads the order report to import
+           " <a class='sc rep' href='https://sellercentral.amazon.com/order-reports-and-feeds/reports?ref_=ngs_nav' target=_blank rel=noopener>Get order report &#8599;</a>"
+           " <span id=checkmsg></span>",
            "".join(body), INDEX_JS), encoding="utf-8")
 
 

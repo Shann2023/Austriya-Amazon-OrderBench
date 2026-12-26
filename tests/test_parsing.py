@@ -382,6 +382,7 @@ class Index(unittest.TestCase):
     def test_check_button_replaces_the_bat_file(self):
         page = self.build(("A1", "2026-12-15T07:59:59Z", [item(1)]))
         self.assertIn("<button id=check>Check Amazon now</button>", page)
+        self.assertIn("order-reports-and-feeds/reports?ref_=ngs_nav' target=_blank rel=noopener>Get order report", page)
         self.assertIn("<b id=checked data-at=", page)
         self.assertNotIn("check_orders.bat", page)
 
