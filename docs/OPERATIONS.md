@@ -6,7 +6,7 @@ Seller Central > **Orders > Order Reports > Add or remove order report columns**
 ship-by date on tickets). Save. Columns only appear in reports generated *after* you enable them.
 
 ## Each day
-1. Seller Central > Orders > Order Reports: generate/download a recent report (7 days is fine).
+1. Seller Central > Orders > Order Reports: generate/download a recent report (7 days is fine). The **Get order report** button on the worklist opens that page.
 2. Run `python photolab_desk.py` (or press Run in VS Code, or double-click `import_report.bat`). It offers the newest
    report in Downloads - press Enter to import it, or paste/drag a different file. (`--report "<file>"` skips the question.)
    Orders already imported are skipped, so overlapping reports are safe.
